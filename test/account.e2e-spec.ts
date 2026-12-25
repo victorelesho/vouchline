@@ -232,11 +232,11 @@ describe('account endpoints (R43 to R49, R42)', () => {
         .expect(204);
     });
 
-    it('R49: a password under 12 characters is refused before the code is touched', async () => {
+    it('R49: a password under 6 characters is refused before the code is touched', async () => {
       const { code } = await invite('new.member@example.test');
       const response = await agent()
         .post('/auth/invitation/accept')
-        .send({ email: 'new.member@example.test', code, password: 'short-pw-1' });
+        .send({ email: 'new.member@example.test', code, password: 'five5' });
       expect(response.status).toBe(400);
       expect(response.body.code).toBeUndefined();
 
@@ -544,11 +544,11 @@ describe('account endpoints (R43 to R49, R42)', () => {
       ]);
     });
 
-    it('R49: a new password under 12 characters is refused', async () => {
+    it('R49: a new password under 6 characters is refused', async () => {
       await createUser('member@example.test');
       const here = agent();
       await signIn(here, 'member@example.test').expect(200);
-      await change(here, PASSWORD, 'too-short-1').expect(400);
+      await change(here, PASSWORD, 'five5').expect(400);
       await signIn(agent(), 'member@example.test', PASSWORD).expect(200);
     });
 

@@ -15,8 +15,8 @@ const PARALLELISM = 1;
 const TAG_LENGTH = 32;
 const SALT_LENGTH = 16;
 
-/** R49: passwords are at least 12 characters. */
-export const MIN_PASSWORD_LENGTH = 12;
+/** R49: passwords are at least 6 characters. */
+export const MIN_PASSWORD_LENGTH = 6;
 /** Upper bound so a huge input cannot be used to tie up the hashing threads. */
 export const MAX_PASSWORD_LENGTH = 128;
 

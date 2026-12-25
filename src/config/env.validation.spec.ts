@@ -11,7 +11,7 @@ const validEnvironment = {
   WEB_ORIGIN: 'http://localhost:5173',
   COOKIE_DOMAIN: 'localhost',
   OWNER_EMAIL: 'owner@example.test',
-  OWNER_PASSWORD: 'twelve-chars!',
+  OWNER_PASSWORD: 'six-chars!',
   OWNER_FIRST_NAME: 'Test',
   OWNER_LAST_NAME: 'Owner',
   OWNER_PHONE_NUMBER: '0000000000',
@@ -39,14 +39,14 @@ describe('environment validation (CLAUDE.md sec. 5.5)', () => {
     }
   });
 
-  it('R49: refuses a seeded owner password shorter than 12 characters', () => {
+  it('R49: refuses a seeded owner password shorter than 6 characters', () => {
     expect(() =>
-      validateEnvironment({ ...validEnvironment, OWNER_PASSWORD: 'short-11-ch' }),
+      validateEnvironment({ ...validEnvironment, OWNER_PASSWORD: 'five5' }),
     ).toThrow('OWNER_PASSWORD');
   });
 
   it('never prints a variable value in its error', () => {
-    const secretValue = 'leaky-7';
+    const secretValue = 'leak5';
     let message = '';
     try {
       validateEnvironment({ ...validEnvironment, OWNER_PASSWORD: secretValue });

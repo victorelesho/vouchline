@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { MIN_PASSWORD_LENGTH } from '../auth/password/password-hasher.js';
 import { plainToInstance } from 'class-transformer';
 import {
   IsEmail,
@@ -57,9 +58,9 @@ export class EnvironmentVariables {
   @IsEmail()
   OWNER_EMAIL: string;
 
-  // R49: passwords are at least 12 characters.
+  // R49: passwords are at least MIN_PASSWORD_LENGTH characters (one value, shared with every password check).
   @IsString()
-  @MinLength(12)
+  @MinLength(MIN_PASSWORD_LENGTH)
   OWNER_PASSWORD: string;
 
   @IsString()
