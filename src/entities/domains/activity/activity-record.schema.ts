@@ -25,6 +25,10 @@ export class ActivityRecord {
   @Prop({ type: Types.ObjectId, immutable: true })
   _targetOrganizationId?: Types.ObjectId;
 
+  // The transaction a change belongs to, so the history can be filtered by transaction (R42).
+  @Prop({ type: Types.ObjectId, immutable: true })
+  _targetTransactionId?: Types.ObjectId;
+
   @Prop({ type: Date, required: true, immutable: true })
   occurredDateTime: Date;
 }
@@ -36,6 +40,7 @@ export const ActivityRecordSchema = SchemaFactory.createForClass(ActivityRecord)
 ActivityRecordSchema.index({ _userId: 1, occurredDateTime: -1, _id: -1 });
 ActivityRecordSchema.index({ occurredDateTime: -1, _id: -1 });
 ActivityRecordSchema.index({ _targetUserId: 1, _id: -1 }, { sparse: true });
+ActivityRecordSchema.index({ _targetTransactionId: 1, _id: -1 }, { sparse: true });
 
 export const ACTIVITY_HISTORY_IS_INSERT_ONLY = 'The activity history is insert-only.';
 

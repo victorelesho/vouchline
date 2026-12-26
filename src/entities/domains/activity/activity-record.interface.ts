@@ -12,6 +12,8 @@ export interface IActivityRecord {
   _targetUserId?: Types.ObjectId;
   /** The organization the action was done to, when it was done to one. */
   _targetOrganizationId?: Types.ObjectId;
+  /** The transaction the action belongs to, when it does. */
+  _targetTransactionId?: Types.ObjectId;
   occurredDateTime: Date;
   createdAt: Date;
 }

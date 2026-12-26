@@ -15,6 +15,7 @@ import { UserSessionStore } from '../../src/auth/session/user-session.store.js';
 import { DatabaseModule } from '../../src/database/database.module.js';
 import { OrganizationsModule } from '../../src/domains/organizations/organizations.module.js';
 import { TeamModule } from '../../src/domains/team/team.module.js';
+import { TransactionsModule } from '../../src/domains/transactions/transactions.module.js';
 import { MAIL_TRANSPORT } from '../../src/email/email.constants.js';
 import { EntitiesModule } from '../../src/entities/entities.module.js';
 import { type ErrorReporter, type ReportContext } from '../../src/logging/error-reporter.js';
@@ -29,6 +30,8 @@ import {
 } from '../../src/security/security.constants.js';
 import { ClockService } from '../../src/time/clock.service.js';
 import { TimeModule } from '../../src/time/time.module.js';
+import { FILE_STORAGE } from '../../src/file-storage/file-storage.constants.js';
+import { MemoryFileStorage } from './memory-file-storage.js';
 import { MailOutbox } from './mail-outbox.js';
 import { TestClock } from './test-clock.js';
 
@@ -77,6 +80,8 @@ export interface TestApp {
   clock: TestClock;
   /** Every email the app tried to send. Nothing leaves the machine. */
   outbox: MailOutbox;
+  /** Every evidence file the app stored. Nothing leaves the machine. */
+  storage: MemoryFileStorage;
   /** A client that looks like the web app (right Origin and header). */
   webAgent: () => ReturnType<typeof request.agent>;
   /** Every Redis key this app creates starts with this, so tests can look at their own keys only. */
@@ -104,6 +109,7 @@ export async function createTestApp(
   const logs: string[] = [];
   const reporter = new CapturingErrorReporter();
   const outbox = new MailOutbox();
+  const storage = new MemoryFileStorage();
   const store = new UserSessionStore({
     client: redis,
     ttlSeconds: TTL_SECONDS,
@@ -155,6 +161,7 @@ export async function createTestApp(
       AccountModule,
       TeamModule,
       OrganizationsModule,
+      TransactionsModule,
     ],
   })
     .overrideProvider(LOG_SINK)
@@ -167,6 +174,8 @@ export async function createTestApp(
     .useValue(store)
     .overrideProvider(MAIL_TRANSPORT)
     .useValue(outbox.transport)
+    .overrideProvider(FILE_STORAGE)
+    .useValue(storage)
     .overrideProvider(ThrottlerStorage)
     .useValue(throttlerStorage)
     .compile();
@@ -190,6 +199,7 @@ export async function createTestApp(
     store,
     clock,
     outbox,
+    storage,
     webAgent: () => request.agent(app.getHttpServer()).set(webHeaders),
     keyPrefix,
     deleteOwnKeys,

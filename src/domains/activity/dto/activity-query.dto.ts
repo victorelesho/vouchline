@@ -10,6 +10,11 @@ export class ActivityQueryDto extends CursorQueryDto {
   @IsMongoId()
   _userId?: string;
 
+  /** A transaction: everything done to it or to its positions. */
+  @IsOptional()
+  @IsMongoId()
+  _transactionId?: string;
+
   @IsOptional()
   @IsEnum(ActivityAction)
   action?: ActivityAction;

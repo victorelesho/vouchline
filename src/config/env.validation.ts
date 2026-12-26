@@ -21,6 +21,9 @@ export enum AppEnvironment {
   Test = 'test',
 }
 
+/** A folder path that starts with a slash: /vouchline or /vouchline/dev. No trailing slash. */
+export const CLOUD_FOLDER_PATTERN = /^\/[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/;
+
 /**
  * Every variable is required in every environment (CLAUDE.md sec. 5.5): no
  * fallbacks in code and no default credentials. Keep `sample.env` in step.
@@ -102,6 +105,23 @@ export class EnvironmentVariables {
   @IsString()
   @IsNotEmpty()
   SENTRY_DSN: string;
+
+  // File storage (Cloudinary, behind the storage adapter).
+  @IsString()
+  @IsNotEmpty()
+  CLOUDINARY_CLOUD_NAME: string;
+
+  @IsString()
+  @IsNotEmpty()
+  CLOUDINARY_API_KEY: string;
+
+  @IsString()
+  @IsNotEmpty()
+  CLOUDINARY_API_SECRET: string;
+
+  /** Where this app's files live in the Cloudinary account, such as /vouchline. It lets one account hold several apps. */
+  @Matches(CLOUD_FOLDER_PATTERN, { message: 'CLOUDINARY_FOLDER must start with / and use letters, digits, - and _ (for example /vouchline).' })
+  CLOUDINARY_FOLDER: string;
 }
 
 /**

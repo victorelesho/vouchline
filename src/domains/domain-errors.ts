@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 /** Machine-readable codes for the owner's management actions, handled by every client. */
 export enum DomainErrorCode {
@@ -11,6 +11,12 @@ export enum DomainErrorCode {
   /** R55: the Vouchline owner account cannot be deactivated or demoted. */
   OwnerAccountProtected = 'OWNER_ACCOUNT_PROTECTED',
   InvalidRole = 'INVALID_ROLE',
+  /** Someone else changed the record since the screen loaded it. Reload and try again. */
+  StaleRecord = 'STALE_RECORD',
+  /** A typed amount, volume or date could not be accepted (see the message). */
+  InvalidInput = 'INVALID_INPUT',
+  /** R8: whoever wrote or changed a report cannot verify or publish it. */
+  SelfReview = 'SELF_REVIEW',
 }
 
 export const notFound = () =>
@@ -22,6 +28,23 @@ export const notFound = () =>
 
 export const invalidState = (message: string) =>
   new ConflictException({ statusCode: 409, code: DomainErrorCode.InvalidState, message });
+
+export const staleRecord = () =>
+  new ConflictException({
+    statusCode: 409,
+    code: DomainErrorCode.StaleRecord,
+    message: 'Someone else changed this just now. Reload it and try again.',
+  });
+
+export const invalidInput = (message: string) =>
+  new BadRequestException({ statusCode: 400, code: DomainErrorCode.InvalidInput, message });
+
+export const selfReview = () =>
+  new ForbiddenException({
+    statusCode: 403,
+    code: DomainErrorCode.SelfReview,
+    message: 'You wrote or changed this report, so someone else must verify and publish it.',
+  });
 
 export const ownerProtected = () =>
   new ConflictException({
@@ -53,6 +76,9 @@ export function translateDuplicate(error: unknown): unknown {
       code: DomainErrorCode.OrganizationNameTaken,
       message: 'An organization with this name already exists.',
     });
+  }
+  if ('_investorOrganizationId' in failure.keyPattern) {
+    return invalidState('This investor already holds a position in this transaction.');
   }
   if ('_organizationId' in failure.keyPattern) {
     return invalidState('This organization already has an owner account.');

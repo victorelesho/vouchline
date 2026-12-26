@@ -27,6 +27,18 @@ export function startOfNextBusinessDay(
 }
 
 /**
+ * "Today" as a calendar date: the business-timezone day that contains
+ * `instant`, written as a `Date` at 00:00:00.000Z (CLAUDE.md sec. 5.8). Compare
+ * it with `...Date` fields, which are calendar dates in the same form.
+ */
+export function businessCalendarDate(
+  instant: Date,
+  zone: string = BUSINESS_TIMEZONE,
+): Date {
+  return new Date(`${dayjs(instant).tz(zone).format('YYYY-MM-DD')}T00:00:00.000Z`);
+}
+
+/**
  * The UTC window of one business day, picked by a calendar date (a `Date` at
  * 00:00:00.000Z, CLAUDE.md sec. 5.8). `start` is inclusive, `end` is the start
  * of the next business day and exclusive. Daylight-saving days come out 23 or

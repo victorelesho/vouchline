@@ -4,6 +4,8 @@ import { Types, type Model } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INTERNAL_OWNER_ONLY_KEY } from '../src/auth/access/internal-owner-only.decorator.js';
+import { INTERNAL_STAFF_ONLY_KEY } from '../src/auth/access/internal-staff-only.decorator.js';
+import { PORTAL_DOMAIN_KEY } from '../src/auth/access/portal-only.decorator.js';
 import { PERMISSION_REFRESH_INTERVAL_SECONDS } from '../src/auth/auth.constants.js';
 import { PasswordHasher } from '../src/auth/password/password-hasher.js';
 import { ActivityService } from '../src/domains/activity/activity.service.js';
@@ -216,7 +218,7 @@ describe('team and organization management (R50 to R56)', () => {
       }
     });
 
-    it('every controller except sign-in and account ones is owner-only, so a new route cannot be forgotten', () => {
+    it('every controller except sign-in and account ones is owner-only or staff-only, so a new route cannot be forgotten', () => {
       const container = t.moduleRef.get(ModulesContainer, { strict: false });
       const controllers = [...container.values()]
         .flatMap((module) => [...module.controllers.values()])
@@ -229,7 +231,13 @@ describe('team and organization management (R50 to R56)', () => {
       const open = new Set(['AuthController', 'AccountController', 'ClientReportsController']);
       for (const controller of controllers) {
         if (open.has(controller.name)) continue;
-        expect(Reflect.getMetadata(INTERNAL_OWNER_ONLY_KEY, controller), controller.name).toBe(true);
+        // Owner-only, open to Vouchline staff with writes behind a permission, or a portal for one
+        // organization type (see transactions.e2e-spec.ts and access.e2e-spec.ts).
+        const marked =
+          Reflect.getMetadata(INTERNAL_OWNER_ONLY_KEY, controller) === true ||
+          Reflect.getMetadata(INTERNAL_STAFF_ONLY_KEY, controller) === true ||
+          Reflect.getMetadata(PORTAL_DOMAIN_KEY, controller) !== undefined;
+        expect(marked, controller.name).toBe(true);
       }
     });
   });

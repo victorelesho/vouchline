@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "seed": "node dist/seed/seed.js"
+    "seed": "node dist/seed/seed.js",
+    "seed:sample": "node dist/seed/sample.js"
   },
   "dependencies": {
     "@nestjs/bullmq": "^12.1.0",
@@ -37,6 +38,7 @@
     "connect-redis": "7.1.1",
     "dayjs": "^1.11.23",
     "express-session": "^1.19.0",
+    "file-type": "^22.4.0",
     "helmet": "^9.0.0",
     "ioredis": "5.11.1",
     "mongoose": "^9.13.6",
@@ -44,7 +46,8 @@
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

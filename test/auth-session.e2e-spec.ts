@@ -95,6 +95,7 @@ describe('sessions over HTTP (backend.md 6.3, 6.4, 6.14)', () => {
         isOwner: true,
         organization: { name: 'Vouchline', domain: 'INTERNAL' },
         businessTimezone: 'Africa/Lagos',
+        currencyExponents: { NGN: 2, USD: 2 },
       });
       expect(response.body.permissions.length).toBeGreaterThan(0);
       expect(JSON.stringify(response.body)).not.toContain('argon2');

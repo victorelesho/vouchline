@@ -1,7 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Transporter } from 'nodemailer';
 import { MAIL_TRANSPORT } from './email.constants.js';
+import { describeMailFailure } from './mail-failure.js';
 
 export interface EmailMessage {
   to: string;
@@ -30,6 +31,8 @@ export class EmailDeliveryError extends Error {
  */
 @Injectable()
 export class EmailService {
+  private readonly logger = new Logger(EmailService.name);
+
   constructor(
     @Inject(MAIL_TRANSPORT) private readonly transport: Transporter,
     private readonly config: ConfigService,
@@ -48,7 +51,9 @@ export class EmailService {
         html: message.html,
       });
     } catch (cause) {
-      // The original error can name the recipient; keep it as the cause only.
+      // The original error can name the recipient, so it stays the cause only. The log gets
+      // the server's reason with addresses removed, so a bad setting can be found.
+      this.logger.warn(`Mail server failure: ${describeMailFailure(cause)}`);
       throw new EmailDeliveryError({ cause });
     }
   }

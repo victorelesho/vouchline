@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { UserStatus } from '../entities/domains/users/user-status.enum.js';
 import { User, type UserDocument } from '../entities/domains/users/user.schema.js';
+import { CURRENCY_EXPONENT } from '../money/currency.js';
 import { BUSINESS_TIMEZONE } from '../time/business-timezone.js';
 import { AccessService } from './access/access.service.js';
 import type { AuthenticatedUser } from './access/session-access.js';
@@ -25,6 +26,8 @@ export interface SessionView {
   organization: { name: string; domain: string };
   permissions: string[];
   businessTimezone: string;
+  /** Digits after the decimal point for each currency, so clients show amounts without hard-coding them. */
+  currencyExponents: Record<string, number>;
 }
 
 @Injectable()
@@ -90,6 +93,7 @@ export class AuthService {
       organization: { name: access.organizationName, domain: access.domain },
       permissions: access.permissions,
       businessTimezone: BUSINESS_TIMEZONE,
+      currencyExponents: { ...CURRENCY_EXPONENT },
     };
   }
 

@@ -22,6 +22,10 @@ const validEnvironment = {
   EMAIL_FROM: 'noreply@example.test',
   EMAIL_FROM_NAME: 'Vouchline',
   SENTRY_DSN: 'https://key@example.test/1',
+  CLOUDINARY_CLOUD_NAME: 'demo',
+  CLOUDINARY_API_KEY: '123456',
+  CLOUDINARY_API_SECRET: 'secret',
+  CLOUDINARY_FOLDER: '/vouchline',
 };
 
 describe('environment validation (CLAUDE.md sec. 5.5)', () => {
@@ -43,6 +47,13 @@ describe('environment validation (CLAUDE.md sec. 5.5)', () => {
     expect(() =>
       validateEnvironment({ ...validEnvironment, OWNER_PASSWORD: 'five5' }),
     ).toThrow('OWNER_PASSWORD');
+  });
+
+  it('refuses a Cloudinary folder that does not start with a slash or has odd characters', () => {
+    for (const bad of ['vouchline', '/vouchline/', '/vouch line', '/']) {
+      expect(() => validateEnvironment({ ...validEnvironment, CLOUDINARY_FOLDER: bad }), bad).toThrow('CLOUDINARY_FOLDER');
+    }
+    expect(validateEnvironment({ ...validEnvironment, CLOUDINARY_FOLDER: '/vouchline/dev' }).CLOUDINARY_FOLDER).toBe('/vouchline/dev');
   });
 
   it('never prints a variable value in its error', () => {

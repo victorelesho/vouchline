@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { createTransport, type Transporter } from 'nodemailer';
 import { describe, expect, it } from 'vitest';
 import { EmailDeliveryError, EmailService } from './email.service.js';
+import { describeMailFailure } from './mail-failure.js';
 import {
   invitationEmail,
   passwordChangedEmail,
@@ -73,6 +74,29 @@ describe('EmailService', () => {
 
     expect(error).toBeInstanceOf(EmailDeliveryError);
     expect((error as Error).message).not.toContain('secret-person');
+  });
+});
+
+describe('describeMailFailure', () => {
+  it('names the code, command, reply code and server message, with addresses removed', () => {
+    const failure = Object.assign(new Error('Invalid login: 535 Authentication failed for secret-person@example.test'), {
+      code: 'EAUTH',
+      command: 'AUTH PLAIN',
+      responseCode: 535,
+    });
+    const text = describeMailFailure(failure);
+    expect(text).toContain('error=EAUTH');
+    expect(text).toContain('command=AUTH PLAIN');
+    expect(text).toContain('responseCode=535');
+    expect(text).toContain('Authentication failed');
+    expect(text).not.toContain('secret-person');
+    expect(text).not.toContain('@');
+  });
+
+  it('reports a network failure and handles a thrown non-error', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:587'), { code: 'ECONNREFUSED', syscall: 'connect' });
+    expect(describeMailFailure(refused)).toContain('error=ECONNREFUSED');
+    expect(describeMailFailure('boom')).toBe('unknown error');
   });
 });
 

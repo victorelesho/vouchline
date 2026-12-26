@@ -15,6 +15,7 @@ export interface ActivityEntry {
   action: ActivityAction;
   _targetUserId?: Types.ObjectId;
   _targetOrganizationId?: Types.ObjectId;
+  _targetTransactionId?: Types.ObjectId;
 }
 
 /**

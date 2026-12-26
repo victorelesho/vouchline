@@ -6,6 +6,9 @@ import {
 import type { EmailMessage } from '../email.service.js';
 import { escapeHtml } from './escape-html.js';
 
+/** The app's primary color. Email clients ignore a site's theme, so it is written into the message; keep it equal to the web theme's starting primary. */
+const BRAND_PRIMARY = '#0E6B63';
+
 /** The web app pages the emails link to. The pages themselves are built with `vouchline-web`. */
 export const ACCEPT_INVITATION_PATH = '/accept-invitation';
 export const RESET_PASSWORD_PATH = '/reset-password';
@@ -46,7 +49,7 @@ function layout(input: {
   return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;line-height:1.5;color:#1f2937">
 <p>Hello ${escapeHtml(input.firstName)},</p>
 ${paragraphs}
-<p><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:10px 20px;background:#1f2937;color:#ffffff;text-decoration:none;border-radius:4px">${escapeHtml(input.buttonLabel)}</a></p>
+<p><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:10px 20px;background:${BRAND_PRIMARY};color:#ffffff;text-decoration:none;border-radius:6px">${escapeHtml(input.buttonLabel)}</a></p>
 <p>If the button does not work, open the link below, or enter this code on the page:</p>
 <p style="font-size:24px;letter-spacing:4px;font-weight:bold">${escapeHtml(input.displayCode)}</p>
 <p style="word-break:break-all;color:#6b7280">${escapeHtml(input.link)}</p>

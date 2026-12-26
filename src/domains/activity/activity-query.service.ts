@@ -73,6 +73,7 @@ export class ActivityQueryService {
       const person = new Types.ObjectId(query._userId);
       conditions.push({ $or: [{ _userId: person }, { _targetUserId: person }] });
     }
+    if (query._transactionId) conditions.push({ _targetTransactionId: new Types.ObjectId(query._transactionId) });
     if (query.action) conditions.push({ action: query.action });
     if (from || to) {
       conditions.push({
