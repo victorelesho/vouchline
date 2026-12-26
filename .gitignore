@@ -5,3 +5,7 @@ coverage/
 .env
 .env.*
 !sample.env
+
+# Working notes and agent setup, kept on this machine only
+/README.md
+/docs/agent-config/
