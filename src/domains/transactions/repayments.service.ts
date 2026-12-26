@@ -17,6 +17,7 @@ import {
 } from '../../entities/domains/transactions/transaction.schema.js';
 import { compareMoney, money, subtractMoney } from '../../money/money.js';
 import { ClockService } from '../../time/clock.service.js';
+import { AlertsService } from './alerts/alerts.service.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { invalidInput, invalidState, notFound, staleRecord } from '../domain-errors.js';
 import type { RecordRepaymentDto, ReverseRepaymentDto } from './dto/repayment.dto.js';
@@ -56,6 +57,7 @@ export class RepaymentsService {
     private readonly schedules: ScheduleReader,
     private readonly ledger: RepaymentReader,
     private readonly transactionsService: TransactionsService,
+    private readonly alerts: AlertsService,
   ) {}
 
   /** R17: above zero and no more than what is outstanding on the position. */
@@ -105,6 +107,7 @@ export class RepaymentsService {
       );
       await this.record_(actor, ActivityAction.RepaymentRecorded, transaction._id, session, position._investorOrganizationId);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.viewOf(id);
   }
 
@@ -165,6 +168,7 @@ export class RepaymentsService {
       if ((error as { code?: number })?.code === DUPLICATE_KEY) throw invalidState('This repayment has already been reversed.');
       throw error;
     }
+    await this.alerts.reevaluate(transaction._id);
     return this.viewOf(id);
   }
 
@@ -197,6 +201,8 @@ export class RepaymentsService {
       const repaid = await this.ledger.repaidByPosition(live.map((position) => position._id), session);
       const settled = live.length > 0 && live.every((position) => (repaid.get(position._id.toHexString()) ?? 0) === position.capitalAmount);
       if (!settled) throw invalidState('Every investor position must be fully repaid before the transaction can be closed.');
+      // R36: and no alert may be open.
+      if (await this.alerts.hasOpenAlert(transaction._id, session)) throw invalidState('Resolve every open alert before closing the transaction.');
       await this.record_(actor, ActivityAction.TransactionClosed, transaction._id, session);
     });
     return this.transactionsService.get(transactionId);

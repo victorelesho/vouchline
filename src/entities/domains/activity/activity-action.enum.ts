@@ -44,4 +44,11 @@ export enum ActivityAction {
   ReportArchived = 'REPORT_ARCHIVED',
   EvidenceUploaded = 'EVIDENCE_UPLOADED',
   EvidenceArchived = 'EVIDENCE_ARCHIVED',
+  AlertResolved = 'ALERT_RESOLVED',
+  PriceSet = 'PRICE_SET',
+  RecommendationCreated = 'RECOMMENDATION_CREATED',
+  RecommendationUpdated = 'RECOMMENDATION_UPDATED',
+  RecommendationDone = 'RECOMMENDATION_DONE',
+  RecommendationReopened = 'RECOMMENDATION_REOPENED',
+  RecommendationArchived = 'RECOMMENDATION_ARCHIVED',
 }

@@ -18,6 +18,7 @@ import {
 } from '../../entities/domains/transactions/transaction.schema.js';
 import { compareMoney, money, sumMoney } from '../../money/money.js';
 import { ClockService } from '../../time/clock.service.js';
+import { AlertsService } from './alerts/alerts.service.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { invalidInput, invalidState, notFound, staleRecord } from '../domain-errors.js';
 import type {
@@ -66,6 +67,7 @@ export class SchedulesService {
     private readonly database: TransactionService,
     private readonly clock: ClockService,
     private readonly reader: ScheduleReader,
+    private readonly alerts: AlertsService,
   ) {}
 
   // ---- milestones --------------------------------------------------------
@@ -85,6 +87,7 @@ export class SchedulesService {
     } catch (error) {
       throw this.translateMilestoneDuplicate(error, dto.kind);
     }
+    await this.alerts.reevaluate(transaction._id);
     return this.reader.milestoneView((await this.milestones.findById(id).lean<MilestoneLean>())!);
   }
 
@@ -104,6 +107,7 @@ export class SchedulesService {
       await this.change(this.milestones, milestone._id, dto.version, { $set: set }, session);
       await this.record(actor, ActivityAction.MilestoneUpdated, transaction._id, session);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.reader.milestoneView((await this.milestones.findById(milestone._id).lean<MilestoneLean>())!);
   }
 
@@ -111,6 +115,7 @@ export class SchedulesService {
     const transaction = await this.openTransaction(transactionId);
     const milestone = await this.liveMilestone(transaction, milestoneId);
     await this.archive(this.milestones, milestone._id, version, ActivityAction.MilestoneArchived, actor, transaction._id);
+    await this.alerts.reevaluate(transaction._id);
   }
 
   // ---- monitoring dates --------------------------------------------------
@@ -127,6 +132,7 @@ export class SchedulesService {
       await this.monitoringDates.create([{ _id: id, _transactionId: transaction._id, scheduledDate }], { session });
       await this.record(actor, ActivityAction.MonitoringDateAdded, transaction._id, session);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.reader.monitoringDateView((await this.monitoringDates.findById(id).lean<MonitoringDateLean>())!);
   }
 
@@ -143,6 +149,7 @@ export class SchedulesService {
       await this.change(this.monitoringDates, date._id, dto.version, { $set: { scheduledDate } }, session);
       await this.record(actor, ActivityAction.MonitoringDateUpdated, transaction._id, session);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.reader.monitoringDateView((await this.monitoringDates.findById(date._id).lean<MonitoringDateLean>())!);
   }
 
@@ -150,6 +157,7 @@ export class SchedulesService {
     const transaction = await this.openTransaction(transactionId);
     const date = await this.liveMonitoringDate(transaction, dateId);
     await this.archive(this.monitoringDates, date._id, version, ActivityAction.MonitoringDateArchived, actor, transaction._id);
+    await this.alerts.reevaluate(transaction._id);
   }
 
   // ---- repayment instalments --------------------------------------------
@@ -183,6 +191,7 @@ export class SchedulesService {
       );
       await this.record(actor, ActivityAction.InstalmentAdded, transaction._id, session, position._investorOrganizationId);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.reader.instalmentView(position._id, id);
   }
 
@@ -206,6 +215,7 @@ export class SchedulesService {
       await this.change(this.instalments, instalment._id, dto.version, { $set: set }, session);
       await this.record(actor, ActivityAction.InstalmentUpdated, transaction._id, session, position._investorOrganizationId);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.reader.instalmentView(position._id, instalment._id);
   }
 
@@ -228,6 +238,7 @@ export class SchedulesService {
       transaction._id,
       position._investorOrganizationId,
     );
+    await this.alerts.reevaluate(transaction._id);
   }
 
   // ---- helpers -----------------------------------------------------------

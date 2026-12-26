@@ -1,3 +1,4 @@
+import type { MarketView } from './market-view.service.js';
 import type { Types } from 'mongoose';
 import { COMMODITY_REGISTRY } from '../../entities/domains/commodities/commodity-registry.js';
 import type { Position } from '../../entities/domains/transactions/position.schema.js';
@@ -55,6 +56,8 @@ export interface PositionDetailView extends PositionView {
 }
 
 export interface TransactionDetailView extends TransactionView, ScheduleView {
+  /** The commodity's market price and what it means for this transaction (README sec. 5). */
+  market: MarketView;
   positions: PositionDetailView[];
 }
 

@@ -1,3 +1,4 @@
+import { MarketViewService } from './market-view.service.js';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model, type QueryFilter, type UpdateQuery } from 'mongoose';
@@ -18,6 +19,7 @@ import {
 } from '../../entities/domains/transactions/transaction.schema.js';
 import { paginateBySkip, readSkipLimit, type SkipLimitPage } from '../../pagination/skip-limit.js';
 import { ClockService } from '../../time/clock.service.js';
+import { AlertsService } from './alerts/alerts.service.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { invalidInput, invalidState, notFound, staleRecord, translateDuplicate } from '../domain-errors.js';
 import { RepaymentReader } from './repayment-reader.service.js';
@@ -81,6 +83,8 @@ export class TransactionsService {
     private readonly clock: ClockService,
     private readonly schedules: ScheduleReader,
     private readonly repayments: RepaymentReader,
+    private readonly alerts: AlertsService,
+    private readonly market: MarketViewService,
   ) {}
 
   // ---- transactions ------------------------------------------------------
@@ -172,6 +176,7 @@ export class TransactionsService {
     return {
       ...toTransactionView(transaction, positions, repaid),
       ...plan,
+      market: await this.market.forTransaction(transaction),
       positions: positions.map((position) => toPositionDetailView(position, repaid, instalments, ledger)),
     };
   }
@@ -211,6 +216,7 @@ export class TransactionsService {
       await this.changeTransaction(transaction._id, dto.version, { $set: set }, session);
       await this.record(actor, ActivityAction.TransactionUpdated, transaction._id, session);
     });
+    await this.alerts.reevaluate(transaction._id);
     return this.get(id);
   }
 

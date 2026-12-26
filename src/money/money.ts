@@ -88,6 +88,22 @@ export function multiplyByRatio(value: Money, numerator: number, denominator: nu
   return { amount: toSafeInteger(divideRounded(product, BigInt(denominator))), currency: value.currency };
 }
 
+/**
+ * How large `a` is as a share of `b`, in basis points, rounded once (10000 is equal). Both must be in the same
+ * currency. A ratio is never negative, so it needs no direction (CLAUDE.md sec. 2).
+ */
+export function ratioInBasisPoints(a: Money, b: Money): number {
+  if (a.currency !== b.currency) throw new MoneyError('Money in different currencies cannot be compared.');
+  if (b.amount === 0) throw new MoneyError('Cannot compare with zero.');
+  return toSafeInteger(divideRounded(BigInt(a.amount) * BASIS_POINTS, BigInt(b.amount)));
+}
+
+/** True when `value` is more than `basisPoints` below `reference`, compared exactly (no rounding), in the same currency. */
+export function isBelowByMoreThan(value: Money, reference: Money, basisPoints: number): boolean {
+  if (value.currency !== reference.currency) throw new MoneyError('Money in different currencies cannot be compared.');
+  return BigInt(value.amount) * BASIS_POINTS < BigInt(reference.amount) * (BASIS_POINTS - BigInt(basisPoints));
+}
+
 export function isZeroMoney(value: Money): boolean {
   return value.amount === 0;
 }
@@ -95,4 +111,22 @@ export function isZeroMoney(value: Money): boolean {
 export function compareMoney(a: Money, b: Money): -1 | 0 | 1 {
   assertSameCurrency(a, b);
   return a.amount === b.amount ? 0 : a.amount < b.amount ? -1 : 1;
+}
+
+/** Which way a difference between two amounts goes: `UP` when the first is larger, `DOWN` when it is smaller. */
+export type Direction = 'UP' | 'DOWN' | 'NONE';
+
+/** A difference that can go either way, held as a size (never negative) plus a direction (CLAUDE.md sec. 2, sec. 5.9). */
+export interface Difference {
+  amount: Money;
+  direction: Direction;
+}
+
+/** `a` minus `b`, as a size and a direction. Both must be in the same currency. */
+export function differenceOf(a: Money, b: Money): Difference {
+  if (a.currency !== b.currency) throw new MoneyError('Money in different currencies cannot be compared.');
+  if (a.amount === b.amount) return { amount: { amount: 0, currency: a.currency }, direction: 'NONE' };
+  const larger = a.amount > b.amount;
+  const size = BigInt(larger ? a.amount : b.amount) - BigInt(larger ? b.amount : a.amount);
+  return { amount: { amount: toSafeInteger(size), currency: a.currency }, direction: larger ? 'UP' : 'DOWN' };
 }

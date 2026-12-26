@@ -22,6 +22,7 @@ import {
   type TransactionDocument,
 } from '../../../entities/domains/transactions/transaction.schema.js';
 import { ClockService } from '../../../time/clock.service.js';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { touchOpenTransaction } from './transaction-guard.js';
 import { ActivityService } from '../../activity/activity.service.js';
 import { invalidInput, invalidState, notFound, selfReview, staleRecord } from '../../domain-errors.js';
@@ -60,6 +61,7 @@ export class ReportsService {
     private readonly activity: ActivityService,
     private readonly database: TransactionService,
     private readonly clock: ClockService,
+    private readonly alerts: AlertsService,
   ) {}
 
   /** Every live version of every report of the transaction, newest visit first, drafts included (staff only). */
@@ -170,6 +172,8 @@ export class ReportsService {
     await this.change(report, version, ReportStatus.Verified, { $set: { status: ReportStatus.Published, publishedBy: this.actorOf(actor, now) } }, async (session) => {
       await this.record(actor, ActivityAction.ReportPublished, transaction._id, session);
     });
+    // R34, R41: a publication, including an amendment, re-evaluates the risks.
+    await this.alerts.reevaluate(transaction._id);
     return this.viewOf(report._id);
   }
 

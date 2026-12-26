@@ -37,6 +37,11 @@ import {
   ActivityRecordSchema,
 } from './domains/activity/activity-record.schema.js';
 
+import { Alert, AlertSchema } from './domains/alerts/alert.schema.js';
+import { Recommendation, RecommendationSchema } from './domains/alerts/recommendation.schema.js';
+import { CommodityPrice, CommodityPriceSchema } from './domains/prices/commodity-price.schema.js';
+import { PriceObservation, PriceObservationSchema } from './domains/prices/price-observation.schema.js';
+import { ExchangeRate, ExchangeRateSchema } from './domains/prices/exchange-rate.schema.js';
 import { EvidenceFile, EvidenceFileSchema } from './domains/reports/evidence-file.schema.js';
 import { MonitoringReport, MonitoringReportSchema } from './domains/reports/monitoring-report.schema.js';
 
@@ -55,6 +60,11 @@ const SCHEMAS = MongooseModule.forFeature([
   { name: Agreement.name, schema: AgreementSchema },
   { name: MonitoringReport.name, schema: MonitoringReportSchema },
   { name: EvidenceFile.name, schema: EvidenceFileSchema },
+  { name: Alert.name, schema: AlertSchema },
+  { name: CommodityPrice.name, schema: CommodityPriceSchema },
+  { name: ExchangeRate.name, schema: ExchangeRateSchema },
+  { name: PriceObservation.name, schema: PriceObservationSchema },
+  { name: Recommendation.name, schema: RecommendationSchema },
 ]);
 
 /** Registers and exports the schemas of all entities. */

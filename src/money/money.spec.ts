@@ -118,3 +118,32 @@ describe('rounding once, half away from zero, in integers', () => {
     expect(() => divideRounded(1n, 0n)).toThrow(MoneyError);
   });
 });
+
+describe('ratioInBasisPoints', () => {
+  it('says how large one amount is against another, rounded once', async () => {
+    const { ratioInBasisPoints } = await import('./money.js');
+    expect(ratioInBasisPoints({ amount: 1_100_000, currency: Currency.Ngn }, { amount: 1_200_000, currency: Currency.Ngn })).toBe(9167);
+    expect(ratioInBasisPoints({ amount: 5, currency: Currency.Ngn }, { amount: 5, currency: Currency.Ngn })).toBe(10_000);
+    expect(() => ratioInBasisPoints({ amount: 1, currency: Currency.Usd }, { amount: 1, currency: Currency.Ngn })).toThrow();
+  });
+});
+
+describe('isBelowByMoreThan', () => {
+  it('compares exactly, so one unit past the line counts and the line itself does not', async () => {
+    const { isBelowByMoreThan } = await import('./money.js');
+    const ref = { amount: 120_000_000, currency: Currency.Ngn };
+    expect(isBelowByMoreThan({ amount: 108_000_000, currency: Currency.Ngn }, ref, 1000)).toBe(false);
+    expect(isBelowByMoreThan({ amount: 107_999_999, currency: Currency.Ngn }, ref, 1000)).toBe(true);
+    expect(isBelowByMoreThan({ amount: 130_000_000, currency: Currency.Ngn }, ref, 1000)).toBe(false);
+  });
+});
+
+describe('differenceOf', () => {
+  it('gives a size and a direction, never a negative amount', async () => {
+    const { differenceOf } = await import('./money.js');
+    const n = (amount: number) => ({ amount, currency: Currency.Ngn });
+    expect(differenceOf(n(500), n(200))).toEqual({ amount: n(300), direction: 'UP' });
+    expect(differenceOf(n(200), n(500))).toEqual({ amount: n(300), direction: 'DOWN' });
+    expect(differenceOf(n(7), n(7))).toEqual({ amount: n(0), direction: 'NONE' });
+  });
+});

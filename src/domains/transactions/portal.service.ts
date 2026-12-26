@@ -1,3 +1,4 @@
+import { MarketViewService } from './market-view.service.js';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
@@ -14,6 +15,7 @@ import { notFound } from '../domain-errors.js';
 import { sumExposure, type Exposure } from './exposure.js';
 import { TRANSACTION_CURRENCY } from './money-input.js';
 import { RepaymentReader } from './repayment-reader.service.js';
+import { AlertsService } from './alerts/alerts.service.js';
 import { ScheduleReader } from './schedule-reader.service.js';
 import type { AgreementLean } from './agreements.service.js';
 import {
@@ -44,6 +46,8 @@ export interface InvestorTransactionDetailView extends TransactionDetailView {
 export interface PortalSummaryView {
   transactionCount: number;
   totals: Exposure;
+  /** Open alerts this organization may see across these transactions. */
+  openAlertCount: number;
 }
 
 /** R3: who has access to the investee's records. Names and start dates only. */
@@ -77,6 +81,8 @@ export class PortalService {
     @InjectModel(Agreement.name) private readonly agreements: Model<AgreementDocument>,
     private readonly schedules: ScheduleReader,
     private readonly repayments: RepaymentReader,
+    private readonly alerts: AlertsService,
+    private readonly market: MarketViewService,
   ) {}
 
   // ---- investor ----------------------------------------------------------
@@ -89,7 +95,8 @@ export class PortalService {
     const positions = await this.positions
       .find({ _transactionId: { $in: live.map((item) => item._id) }, _investorOrganizationId: investorId, archivedDateTime: null })
       .lean<PositionLean[]>();
-    return this.summaryOf(live.length, positions);
+    const openAlertCount = await this.alerts.openCounts(live.map((item) => item._id), { kind: 'investor', investorOrganizationId: investorId });
+    return this.summaryOf(live.length, positions, openAlertCount);
   }
 
   async investorTransactions(actor: AuthenticatedUser, query: SkipLimitQueryDto): Promise<SkipLimitPage<InvestorTransactionView>> {
@@ -182,7 +189,8 @@ export class PortalService {
     const positions = await this.positions
       .find({ _transactionId: { $in: live.map((item) => item._id) }, archivedDateTime: null })
       .lean<PositionLean[]>();
-    return this.summaryOf(live.length, positions);
+    const openAlertCount = await this.alerts.openCounts(live.map((item) => item._id), { kind: 'investee' });
+    return this.summaryOf(live.length, positions, openAlertCount);
   }
 
   async investeeTransactions(actor: AuthenticatedUser, query: SkipLimitQueryDto): Promise<SkipLimitPage<TransactionView>> {
@@ -232,10 +240,11 @@ export class PortalService {
     return { ...(await this.detailOf(transaction, positions)), investorsWithAccess };
   }
 
-  private async summaryOf(transactionCount: number, positions: PositionLean[]): Promise<PortalSummaryView> {
+  private async summaryOf(transactionCount: number, positions: PositionLean[], openAlertCount: number): Promise<PortalSummaryView> {
     const repaid = await this.repayments.repaidByPosition(positions.map((position) => position._id));
     return {
       transactionCount,
+      openAlertCount,
       totals: sumExposure(
         positions.map((position) => amountsOf(position, repaid)),
         TRANSACTION_CURRENCY,
@@ -255,6 +264,7 @@ export class PortalService {
     return {
       ...toTransactionView(transaction, positions, repaid),
       ...plan,
+      market: await this.market.forTransaction(transaction),
       positions: positions.map((position) => toPositionDetailView(position, repaid, instalments, ledger)),
     };
   }

@@ -2,6 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model, Types } from 'mongoose';
 import type { AuthenticatedUser } from '../auth/access/session-access.js';
+import { EvidenceService } from '../domains/transactions/reports/evidence.service.js';
+import { ReportsService } from '../domains/transactions/reports/reports.service.js';
+import { RecommendationsService } from '../domains/transactions/alerts/recommendations.service.js';
+import { FindingBasis } from '../entities/domains/reports/finding-basis.enum.js';
+import { MonitoringReport, type MonitoringReportDocument } from '../entities/domains/reports/monitoring-report.schema.js';
+import { RoleCode } from '../entities/domains/roles/role-code.enum.js';
+import { Role, type RoleDocument } from '../entities/domains/roles/role.schema.js';
+import { UserStatus } from '../entities/domains/users/user-status.enum.js';
+import { PriceReader } from '../domains/prices/price-reader.service.js';
+import { PriceStatus } from '../domains/prices/price-policy.js';
+import { PricesService } from '../domains/prices/prices.service.js';
+import { PriceKind } from '../entities/domains/prices/price-kind.enum.js';
 import { AgreementsService } from '../domains/transactions/agreements.service.js';
 import { RepaymentsService } from '../domains/transactions/repayments.service.js';
 import { SchedulesService } from '../domains/transactions/schedules.service.js';
@@ -17,6 +29,10 @@ import { ClockService } from '../time/clock.service.js';
 import { businessCalendarDate } from '../time/business-day.js';
 
 export interface SampleResult {
+  /** Alpha's published report and its recommendation; 0 when they exist already or the officer and reviewer are not active yet. */
+  reportsCreated: number;
+  recommendationsCreated: number;
+  pricesSet: number;
   organizationsCreated: number;
   transactionsCreated: number;
   transactionsSkipped: number;
@@ -54,6 +70,16 @@ const SAMPLE_ORGANIZATIONS = [
   { name: 'Horizon Trading', domain: OrganizationDomain.Investee },
   { name: 'Meridian Minerals', domain: OrganizationDomain.Investee },
 ];
+
+/** README sec. 6: sesame is entered by hand and lithium ore is simulated. Soybeans has a live source, so no price is set for it. */
+const SAMPLE_PRICES = [
+  { commodity: Commodity.Sesame, kind: PriceKind.Manual as const, priceInput: '1200000' },
+  { commodity: Commodity.LithiumOre, kind: PriceKind.Simulated as const, priceInput: '370000' },
+];
+
+/** A tiny fictional warehouse receipt, so the sample report has real evidence behind its observed finding (R11). */
+const SAMPLE_RECEIPT = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+const ALPHA = { investee: 'Alpha Commodities', activity: 'Sesame procurement and sale' };
 
 const SAMPLE_TRANSACTIONS: SampleTransaction[] = [
   {
@@ -118,7 +144,8 @@ const SAMPLE_TRANSACTIONS: SampleTransaction[] = [
  * `npm run seed:sample`: the README's sample organizations and transactions, entered through the same
  * services as real entries, so every rule applies. It creates organizations without users. Running it
  * again changes nothing: a transaction that already exists (same investee and activity) is skipped.
- * Only the slice-2 data exists so far; later slices add theirs.
+ * Alpha's report and recommendation are added once the monitoring officer and reviewer are active. That one step stores
+ * a tiny sample receipt through the configured file storage.
  */
 @Injectable()
 export class SampleService {
@@ -130,6 +157,13 @@ export class SampleService {
     private readonly schedules: SchedulesService,
     private readonly agreements: AgreementsService,
     private readonly repayments: RepaymentsService,
+    private readonly prices: PricesService,
+    private readonly priceReader: PriceReader,
+    private readonly reports: ReportsService,
+    private readonly evidence: EvidenceService,
+    private readonly recommendations: RecommendationsService,
+    @InjectModel(Role.name) private readonly roles: Model<RoleDocument>,
+    @InjectModel(MonitoringReport.name) private readonly reportModel: Model<MonitoringReportDocument>,
     private readonly clock: ClockService,
   ) {}
 
@@ -189,7 +223,70 @@ export class SampleService {
       }
       transactionsCreated += 1;
     }
-    return { organizationsCreated, transactionsCreated, transactionsSkipped };
+    // A price someone has already entered is never overwritten.
+    let pricesSet = 0;
+    for (const price of SAMPLE_PRICES) {
+      if ((await this.priceReader.priceOf(price.commodity)).status !== PriceStatus.Unavailable) continue;
+      await this.prices.set(actor, price.commodity, { kind: price.kind, priceInput: price.priceInput });
+      pricesSet += 1;
+    }
+    const alpha = await this.alphaReport(day);
+    return { reportsCreated: alpha.reports, recommendationsCreated: alpha.recommendations, pricesSet, organizationsCreated, transactionsCreated, transactionsSkipped };
+  }
+
+  /**
+   * README sec. 6: Alpha's published report, 80 t observed (with a receipt) and 20 t only stated, and a
+   * recommendation about the 20 t. It is written by the monitoring officer and verified and published by the
+   * reviewer, so the history shows who did what. It waits until both are active (the sample loads after they
+   * accept their invitations), and does nothing when Alpha already has a report.
+   */
+  private async alphaReport(day: (offset: number) => string): Promise<{ reports: number; recommendations: number }> {
+    const none = { reports: 0, recommendations: 0 };
+    const investee = await this.organizations.findOne({ name: ALPHA.investee }).lean();
+    const transaction = investee ? await this.transactionModel.findOne({ _investeeOrganizationId: investee._id, activity: ALPHA.activity }).lean() : null;
+    if (!transaction || (await this.reportModel.exists({ _transactionId: transaction._id }))) return none;
+    const officer = await this.staffActor(RoleCode.MonitoringOfficer);
+    const reviewer = await this.staffActor(RoleCode.Reviewer);
+    if (!officer || !reviewer) return none;
+
+    const transactionId = transaction._id.toString();
+    const draft = await this.reports.create(officer, transactionId, { visitDate: day(-3), summary: 'Warehouse visit (fictional sample).' });
+    const file = await this.evidence.upload(officer, transactionId, draft._id, { buffer: SAMPLE_RECEIPT, originalname: 'sample-warehouse-receipt.pdf' });
+    const saved = await this.reports.update(officer, transactionId, draft._id, {
+      version: draft.version,
+      findings: [
+        { statement: 'Sesame counted in the warehouse.', basis: FindingBasis.Observed, volumeInput: '80', volumeUnit: VolumeInputUnit.Tonne, procurementComplete: false, evidenceIds: [file._id] },
+        { statement: 'Supplier will deliver the remaining 20 t.', basis: FindingBasis.Stated, volumeInput: '20', volumeUnit: VolumeInputUnit.Tonne },
+      ],
+    });
+    const verified = await this.reports.verify(reviewer, transactionId, draft._id, saved.version);
+    await this.reports.publish(reviewer, transactionId, draft._id, verified.version);
+    await this.recommendations.create(officer, transactionId, { text: 'Provide proof of delivery for the remaining 20 t.', dueDate: day(14) });
+    return { reports: 1, recommendations: 1 };
+  }
+
+  /** An active staff member with the given role, acting as themselves; null until they exist. */
+  private async staffActor(code: RoleCode): Promise<AuthenticatedUser | null> {
+    const role = await this.roles.findOne({ code }).lean();
+    const user = role ? await this.users.findOne({ _roleId: role._id, status: UserStatus.Active }).sort({ _id: 1 }).lean() : null;
+    if (!user) return null;
+    const organization = await this.organizations.findById(user._organizationId).lean();
+    if (!organization) return null;
+    return {
+      _userId: user._id.toString(),
+      access: {
+        firstName: user.firstName,
+        ...(user.middleName ? { middleName: user.middleName } : {}),
+        lastName: user.lastName,
+        email: user.email,
+        isOwner: false,
+        _organizationId: organization._id.toString(),
+        organizationName: organization.name,
+        domain: organization.domain,
+        permissions: [],
+        permissionsComputedDateTime: this.clock.now().toISOString(),
+      },
+    };
   }
 
   /** Entries are made by the owner, so the history shows who made them. */

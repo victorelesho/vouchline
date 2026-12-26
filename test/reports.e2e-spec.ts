@@ -588,6 +588,11 @@ describe('monitoring reports, evidence, verification and publication (R5 to R14,
       const positionB = (await officer.get(`/transactions/${transactionId}`).expect(200)).body.positions.find((position: { _id: string }) => position._id !== positionA._id) as { _id: string };
       await reviewer.post(`/transactions/${transactionId}/positions/${positionA._id}/repayments`).send({ amountInput: '100000000', repaymentDate: VISIT }).expect(201);
       await reviewer.post(`/transactions/${transactionId}/positions/${positionB._id}/repayments`).send({ amountInput: '60000000', repaymentDate: VISIT }).expect(201);
+      // R36: closing also needs every alert resolved (the schedule here is long past, so some are open).
+      const alerts = (await owner.get(`/transactions/${transactionId}/alerts`).expect(200)).body as Array<{ _id: string; status: string }>;
+      for (const alert of alerts.filter((item) => item.status === 'OPEN')) {
+        await reviewer.post(`/transactions/${transactionId}/alerts/${alert._id}/resolve`).send({ note: 'Reviewed.' }).expect(200);
+      }
       const current = (await owner.get(`/transactions/${transactionId}`).expect(200)).body;
       await owner.post(`/transactions/${transactionId}/close`).send({ version: current.version }).expect(200);
       const files = t.storage.files.size;

@@ -31,6 +31,8 @@ import {
 import { ClockService } from '../../src/time/clock.service.js';
 import { TimeModule } from '../../src/time/time.module.js';
 import { FILE_STORAGE } from '../../src/file-storage/file-storage.constants.js';
+import { EXCHANGE_RATE_SOURCE, PRICE_SOURCES } from '../../src/domains/prices/sources/price-source.js';
+import { StubPriceSource, StubRateSource } from './stub-price-sources.js';
 import { MemoryFileStorage } from './memory-file-storage.js';
 import { MailOutbox } from './mail-outbox.js';
 import { TestClock } from './test-clock.js';
@@ -82,6 +84,9 @@ export interface TestApp {
   outbox: MailOutbox;
   /** Every evidence file the app stored. Nothing leaves the machine. */
   storage: MemoryFileStorage;
+  /** The price and exchange-rate sources of the app: stand-ins the test controls, never the network. */
+  priceSource: StubPriceSource;
+  rateSource: StubRateSource;
   /** A client that looks like the web app (right Origin and header). */
   webAgent: () => ReturnType<typeof request.agent>;
   /** Every Redis key this app creates starts with this, so tests can look at their own keys only. */
@@ -110,6 +115,8 @@ export async function createTestApp(
   const reporter = new CapturingErrorReporter();
   const outbox = new MailOutbox();
   const storage = new MemoryFileStorage();
+  const priceSource = new StubPriceSource();
+  const rateSource = new StubRateSource();
   const store = new UserSessionStore({
     client: redis,
     ttlSeconds: TTL_SECONDS,
@@ -176,6 +183,10 @@ export async function createTestApp(
     .useValue(outbox.transport)
     .overrideProvider(FILE_STORAGE)
     .useValue(storage)
+    .overrideProvider(PRICE_SOURCES)
+    .useValue([priceSource])
+    .overrideProvider(EXCHANGE_RATE_SOURCE)
+    .useValue(rateSource)
     .overrideProvider(ThrottlerStorage)
     .useValue(throttlerStorage)
     .compile();
@@ -200,6 +211,8 @@ export async function createTestApp(
     clock,
     outbox,
     storage,
+    priceSource,
+    rateSource,
     webAgent: () => request.agent(app.getHttpServer()).set(webHeaders),
     keyPrefix,
     deleteOwnKeys,
