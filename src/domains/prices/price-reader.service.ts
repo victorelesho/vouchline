@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { Commodity } from '../../entities/domains/commodities/commodity.enum.js';
 import { CommodityPrice, type CommodityPriceDocument } from '../../entities/domains/prices/commodity-price.schema.js';
+import { CommodityReferencePrice, type CommodityReferencePriceDocument } from '../../entities/domains/prices/commodity-reference-price.schema.js';
 import { PriceObservation, type PriceObservationDocument } from '../../entities/domains/prices/price-observation.schema.js';
 import { ExchangeRate, type ExchangeRateDocument } from '../../entities/domains/prices/exchange-rate.schema.js';
 import { Currency } from '../../money/currency.js';
@@ -14,6 +15,7 @@ import {
   toMarketPriceView,
   toRateView,
   type CommodityPriceLean,
+  type CommodityReferencePriceLean,
   type ExchangeRateLean,
   type MarketPriceView,
   type PriceObservationLean,
@@ -37,6 +39,7 @@ export class PriceReader {
   constructor(
     @InjectModel(CommodityPrice.name) private readonly prices: Model<CommodityPriceDocument>,
     @InjectModel(ExchangeRate.name) private readonly rates: Model<ExchangeRateDocument>,
+    @InjectModel(CommodityReferencePrice.name) private readonly referencePrices: Model<CommodityReferencePriceDocument>,
     @InjectModel(PriceObservation.name) private readonly observations: Model<PriceObservationDocument>,
     private readonly clock: ClockService,
   ) {}
@@ -52,18 +55,25 @@ export class PriceReader {
   }
 
   async priceOf(commodity: Commodity): Promise<MarketPriceView> {
-    const [price, rate, history] = await Promise.all([this.prices.findOne({ commodity }).lean<CommodityPriceLean>(), this.usdToNgn(), this.historyOf(commodity)]);
-    return toMarketPriceView(commodity, price, rate, businessCalendarDate(this.clock.now()), this.clock.now(), history);
+    const [price, rate, history, reference] = await Promise.all([
+      this.prices.findOne({ commodity }).lean<CommodityPriceLean>(),
+      this.usdToNgn(),
+      this.historyOf(commodity),
+      this.referencePrices.findOne({ commodity }).sort({ _id: 1 }).lean<CommodityReferencePriceLean>(),
+    ]);
+    return toMarketPriceView(commodity, price, rate, businessCalendarDate(this.clock.now()), this.clock.now(), history, reference);
   }
 
   async all(): Promise<PricesView> {
-    const [found, rate] = await Promise.all([this.prices.find().lean<CommodityPriceLean[]>(), this.usdToNgn()]);
+    const [found, rate, references] = await Promise.all([this.prices.find().lean<CommodityPriceLean[]>(), this.usdToNgn(), this.referencePrices.find().sort({ _id: 1 }).lean<CommodityReferencePriceLean[]>()]);
+    const referenceByCommodity = new Map<string, CommodityReferencePriceLean>();
+    for (const reference of references) if (!referenceByCommodity.has(reference.commodity)) referenceByCommodity.set(reference.commodity, reference);
     const today = businessCalendarDate(this.clock.now());
     const now = this.clock.now();
     const byCommodity = new Map(found.map((price) => [price.commodity, price]));
     const histories = await Promise.all(Object.values(Commodity).map((commodity) => this.historyOf(commodity)));
     return {
-      prices: Object.values(Commodity).map((commodity, index) => toMarketPriceView(commodity, byCommodity.get(commodity) ?? null, rate, today, now, histories[index])),
+      prices: Object.values(Commodity).map((commodity, index) => toMarketPriceView(commodity, byCommodity.get(commodity) ?? null, rate, today, now, histories[index], referenceByCommodity.get(commodity) ?? null)),
       rate: rate ? toRateView(rate, now) : null,
     };
   }

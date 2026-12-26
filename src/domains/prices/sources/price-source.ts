@@ -25,6 +25,11 @@ export interface PriceSource {
   readonly id: string;
   /** The commodities this source keeps current. */
   readonly commodities: readonly Commodity[];
+  /**
+   * A `cross-check` source is kept beside the price Vouchline uses, for comparison only: it never sets the price,
+   * its history, margins or alerts. A source with no role is the one that sets the price.
+   */
+  readonly role?: 'cross-check';
   fetchPrices(): Promise<PriceFetch>;
 }
 

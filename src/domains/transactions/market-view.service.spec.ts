@@ -25,6 +25,7 @@ const priceView = (perTonne: number | null): MarketPriceView => ({
   estimate: null,
   settable: true,
   history: [],
+  crossCheck: null,
 });
 
 /** The README's Alpha: procurement N1,000,000 and projected selling N1,250,000 a tonne, 100 t expected. */

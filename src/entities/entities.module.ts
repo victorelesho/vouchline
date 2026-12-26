@@ -40,6 +40,7 @@ import {
 import { Alert, AlertSchema } from './domains/alerts/alert.schema.js';
 import { Recommendation, RecommendationSchema } from './domains/alerts/recommendation.schema.js';
 import { CommodityPrice, CommodityPriceSchema } from './domains/prices/commodity-price.schema.js';
+import { CommodityReferencePrice, CommodityReferencePriceSchema } from './domains/prices/commodity-reference-price.schema.js';
 import { PriceObservation, PriceObservationSchema } from './domains/prices/price-observation.schema.js';
 import { ExchangeRate, ExchangeRateSchema } from './domains/prices/exchange-rate.schema.js';
 import { EvidenceFile, EvidenceFileSchema } from './domains/reports/evidence-file.schema.js';
@@ -64,6 +65,7 @@ const SCHEMAS = MongooseModule.forFeature([
   { name: CommodityPrice.name, schema: CommodityPriceSchema },
   { name: ExchangeRate.name, schema: ExchangeRateSchema },
   { name: PriceObservation.name, schema: PriceObservationSchema },
+  { name: CommodityReferencePrice.name, schema: CommodityReferencePriceSchema },
   { name: Recommendation.name, schema: RecommendationSchema },
 ]);
 

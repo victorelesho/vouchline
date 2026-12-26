@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { CommodityPrice, type CommodityPriceDocument } from '../../entities/domains/prices/commodity-price.schema.js';
+import { CommodityReferencePrice, type CommodityReferencePriceDocument } from '../../entities/domains/prices/commodity-reference-price.schema.js';
 import { PriceObservation, type PriceObservationDocument } from '../../entities/domains/prices/price-observation.schema.js';
 import { ExchangeRate, type ExchangeRateDocument } from '../../entities/domains/prices/exchange-rate.schema.js';
 import { PriceKind } from '../../entities/domains/prices/price-kind.enum.js';
@@ -28,6 +29,7 @@ export class PriceRefreshService {
   constructor(
     @InjectModel(CommodityPrice.name) private readonly prices: Model<CommodityPriceDocument>,
     @InjectModel(ExchangeRate.name) private readonly rates: Model<ExchangeRateDocument>,
+    @InjectModel(CommodityReferencePrice.name) private readonly referencePrices: Model<CommodityReferencePriceDocument>,
     @InjectModel(PriceObservation.name) private readonly observations: Model<PriceObservationDocument>,
     @Inject(PRICE_SOURCES) private readonly sources: readonly PriceSource[],
     @Inject(EXCHANGE_RATE_SOURCE) private readonly rateSource: ExchangeRateSource,
@@ -45,6 +47,7 @@ export class PriceRefreshService {
   }
 
   private async refreshPrices(source: PriceSource): Promise<boolean> {
+    if (source.role === 'cross-check') return this.refreshCrossCheck(source);
     try {
       const { latest, history } = await source.fetchPrices();
       const now = this.clock.now();
@@ -66,6 +69,29 @@ export class PriceRefreshService {
     } catch (error) {
       this.logger.warn(`Price source ${source.id} failed; the last good price stays.`, error);
       await this.prices.updateMany({ commodity: { $in: [...source.commodities] }, kind: PriceKind.LiveSource }, { $set: { refreshFailedDateTime: this.clock.now() } });
+      return false;
+    }
+  }
+
+  /** A second source: its latest price is kept beside the main one for comparison, and nothing else changes. */
+  private async refreshCrossCheck(source: PriceSource): Promise<boolean> {
+    try {
+      const { latest } = await source.fetchPrices();
+      const now = this.clock.now();
+      for (const price of latest) {
+        await upsertOnce(this.referencePrices, { commodity: price.commodity, sourceName: price.sourceName }, {
+          amount: price.amount,
+          currency: price.currency,
+          basis: price.basis,
+          observedDate: price.observedDate,
+          updatedDateTime: now,
+          refreshFailedDateTime: null,
+        });
+      }
+      return true;
+    } catch (error) {
+      this.logger.warn(`Cross-check source ${source.id} failed; the last good value stays.`, error);
+      await this.referencePrices.updateMany({ commodity: { $in: [...source.commodities] } }, { $set: { refreshFailedDateTime: this.clock.now() } });
       return false;
     }
   }

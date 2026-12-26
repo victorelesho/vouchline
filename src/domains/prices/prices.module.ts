@@ -5,6 +5,7 @@ import { PriceReader } from './price-reader.service.js';
 import { PriceRefreshService } from './price-refresh.service.js';
 import { PriceSettingController, PricesController } from './prices.controller.js';
 import { PricesService } from './prices.service.js';
+import { ImfPcpsSoybeanSource } from './sources/imf-pcps.adapter.js';
 import { OpenErApiSource } from './sources/open-er-api.adapter.js';
 import { EXCHANGE_RATE_SOURCE, PRICE_SOURCES } from './sources/price-source.js';
 import { WorldBankPinkSheetSource } from './sources/world-bank-pink-sheet.adapter.js';
@@ -20,7 +21,7 @@ import { WorldBankPinkSheetSource } from './sources/world-bank-pink-sheet.adapte
     PriceReader,
     PriceRefreshService,
     PricesService,
-    { provide: PRICE_SOURCES, useFactory: () => [new WorldBankPinkSheetSource()] },
+    { provide: PRICE_SOURCES, useFactory: () => [new WorldBankPinkSheetSource(), new ImfPcpsSoybeanSource()] },
     { provide: EXCHANGE_RATE_SOURCE, useFactory: () => new OpenErApiSource() },
   ],
   exports: [PriceReader, PriceRefreshService, PricesService],

@@ -9,7 +9,7 @@ import type {
 
 /** A price source the test controls. Nothing here reaches the network. */
 export class StubPriceSource implements PriceSource {
-  readonly id = 'stub-prices';
+  readonly id: string = 'stub-prices';
   readonly commodities = [Commodity.Soybeans] as const;
   /** What the next fetch gives. Null makes it fail, like a source that is down. */
   next: ReportedPrice[] | null = null;
@@ -32,4 +32,10 @@ export class StubRateSource implements ExchangeRateSource {
     if (!this.next) throw new Error('The stub rate source is down.');
     return this.next;
   }
+}
+
+/** A second source the test controls: its price is kept beside the main one, for comparison only. */
+export class StubCrossCheckSource extends StubPriceSource {
+  override readonly id = 'stub-cross-check';
+  readonly role = 'cross-check' as const;
 }

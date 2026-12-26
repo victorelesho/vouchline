@@ -13,6 +13,8 @@ import { Recommendation } from '../src/entities/domains/alerts/recommendation.sc
 import { OrganizationDomain } from '../src/entities/domains/organizations/organization-domain.enum.js';
 import { Organization, type OrganizationDocument } from '../src/entities/domains/organizations/organization.schema.js';
 import { CommodityPrice } from '../src/entities/domains/prices/commodity-price.schema.js';
+import { CommodityReferencePrice } from '../src/entities/domains/prices/commodity-reference-price.schema.js';
+import { StubCrossCheckSource } from './helpers/stub-price-sources.js';
 import { PriceObservation } from '../src/entities/domains/prices/price-observation.schema.js';
 import { ExchangeRate } from '../src/entities/domains/prices/exchange-rate.schema.js';
 import { RoleCode } from '../src/entities/domains/roles/role-code.enum.js';
@@ -47,6 +49,7 @@ describe('market prices and staleness (README R28 to R31, R40)', () => {
   let priceModel: Model<unknown>;
   let rateModel: Model<unknown>;
   let observationModel: Model<unknown>;
+  let referenceModel: Model<unknown>;
   let alertModel: Model<unknown>;
   let vouchline: OrganizationDocument;
   let investor: OrganizationDocument;
@@ -113,12 +116,13 @@ describe('market prices and staleness (README R28 to R31, R40)', () => {
     priceModel = get(getModelToken(CommodityPrice.name));
     rateModel = get(getModelToken(ExchangeRate.name));
     observationModel = get(getModelToken(PriceObservation.name));
+    referenceModel = get(getModelToken(CommodityReferencePrice.name));
     alertModel = get(getModelToken(Alert.name));
     others = [Transaction, Position, Agreement, Milestone, MonitoringDate, Instalment, RepaymentEntry, MonitoringReport, EvidenceFile, Alert, Recommendation].map((model) => get<Model<unknown>>(getModelToken(model.name)));
     refresh = get(PriceRefreshService);
     alerts = get(AlertsService);
     passwordHash = await get<PasswordHasher>(PasswordHasher).hash(PASSWORD);
-    await Promise.all([organizations, users, roles, activity, priceModel, rateModel, observationModel, ...others].map((model) => (model as Model<unknown>).init()));
+    await Promise.all([organizations, users, roles, activity, priceModel, rateModel, observationModel, referenceModel, ...others].map((model) => (model as Model<unknown>).init()));
   }, 120_000);
 
   afterAll(async () => {
@@ -131,7 +135,7 @@ describe('market prices and staleness (README R28 to R31, R40)', () => {
     t.priceSource.history = [];
     t.rateSource.next = null;
     await activity.collection.deleteMany({}); // the history refuses deletes through Mongoose, by design
-    await Promise.all([organizations, users, roles, priceModel, rateModel, observationModel, ...others].map((model) => (model as Model<unknown>).deleteMany({})));
+    await Promise.all([organizations, users, roles, priceModel, rateModel, observationModel, referenceModel, ...others].map((model) => (model as Model<unknown>).deleteMany({})));
     await roles.create(SEEDED_ROLES.map((role) => ({ ...role })));
     const officerRole = (await roles.findOne({ code: RoleCode.MonitoringOfficer }))!;
     vouchline = await organizations.create({ name: 'Vouchline', domain: OrganizationDomain.Internal });
@@ -187,6 +191,75 @@ describe('market prices and staleness (README R28 to R31, R40)', () => {
       await refresh.refreshAll();
       expect(await priceModel.countDocuments()).toBe(1);
       expect(await rateModel.countDocuments()).toBe(1);
+    });
+  });
+
+  describe('README sec. 5: a second source is shown beside the price in use, for comparison only', () => {
+    const imf = (amount: number, observedDate = expectedMonthlyPeriod(today())) => ({ ...soybean(amount, observedDate), sourceName: 'IMF Primary Commodity Price System', basis: 'Monthly price, US dollars per metric tonne' });
+    /** Adds the stand-in second source to the refresh for the length of one test. */
+    async function withCrossCheck<T>(run: (source: StubCrossCheckSource) => Promise<T>): Promise<T> {
+      const source = new StubCrossCheckSource();
+      const sources = (refresh as unknown as { sources: unknown[] }).sources;
+      sources.push(source);
+      try {
+        return await run(source);
+      } finally {
+        sources.pop();
+      }
+    }
+
+    it('stores the second price beside the one in use, with the difference, and leaves the price, history and alerts alone', async () => {
+      await withCrossCheck(async (cross) => {
+        t.priceSource.next = [soybean(50_000)];
+        cross.next = [imf(44_500)];
+        t.rateSource.next = rate('1520.31');
+        expect(await refresh.refreshAll()).toEqual({ refreshed: ['stub-prices', 'stub-cross-check', 'stub-rate'], failed: [] });
+        const { price } = await priceOf(await signedIn(EMAIL.officer), 'SOYBEANS');
+        expect(price).toMatchObject({ price: { amount: 50_000 }, sourceName: 'World Bank Pink Sheet' });
+        expect(price.crossCheck).toMatchObject({
+          sourceName: 'IMF Primary Commodity Price System',
+          price: { amount: 44_500, currency: 'USD' },
+          status: 'CURRENT',
+          // US$445.00 against US$500.00 in use: 55 dollars lower, which is 1,100 basis points (11%) of the price in use.
+          difference: { amount: { amount: 5_500, currency: 'USD' }, direction: 'DOWN', basisPoints: 1_100 },
+        });
+        expect(await priceModel.countDocuments()).toBe(1);
+        expect(await observationModel.countDocuments()).toBe(1);
+        expect(await referenceModel.countDocuments()).toBe(1);
+      });
+    });
+
+    it('refreshing twice, or at the same moment, leaves one second price', async () => {
+      await withCrossCheck(async (cross) => {
+        t.priceSource.next = [soybean(50_000)];
+        cross.next = [imf(44_500)];
+        t.rateSource.next = rate('1520.31');
+        await Promise.all([refresh.refreshAll(), refresh.refreshAll(), refresh.refreshAll()]);
+        expect(await referenceModel.countDocuments()).toBe(1);
+      });
+    });
+
+    it('a failed second source keeps its last price, marked outdated, and never disturbs the price in use', async () => {
+      await withCrossCheck(async (cross) => {
+        t.priceSource.next = [soybean(50_000)];
+        cross.next = [imf(44_500)];
+        t.rateSource.next = rate('1520.31');
+        await refresh.refreshAll();
+        t.clock.advanceSeconds(1);
+        cross.next = null;
+        expect(await refresh.refreshAll()).toEqual({ refreshed: ['stub-prices', 'stub-rate'], failed: ['stub-cross-check'] });
+        const { price } = await priceOf(await signedIn(EMAIL.officer), 'SOYBEANS');
+        expect(price).toMatchObject({ status: 'CURRENT', price: { amount: 50_000 } });
+        expect(price.crossCheck).toMatchObject({ price: { amount: 44_500 }, status: 'OUTDATED' });
+      });
+    });
+
+    it('shows no comparison until the second source has answered', async () => {
+      t.priceSource.next = [soybean(50_000)];
+      t.rateSource.next = rate('1520.31');
+      await refresh.refreshAll();
+      const body = (await (await signedIn(EMAIL.officer)).get('/prices').expect(200)).body as { prices: Array<{ crossCheck: unknown }> };
+      expect(body.prices.every((price) => price.crossCheck === null)).toBe(true);
     });
   });
 
