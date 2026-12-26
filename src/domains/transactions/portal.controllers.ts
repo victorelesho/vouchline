@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { InvesteeOnly, InvestorOnly } from '../../auth/access/portal-only.decorator.js';
-import { SkipLimitQueryDto } from '../../pagination/page-query.dto.js';
+import { SearchSortQueryDto } from '../../pagination/page-query.dto.js';
 import type { SkipLimitPage } from '../../pagination/skip-limit.js';
 import {
   PortalService,
@@ -25,7 +25,7 @@ export class PortfolioController {
   }
 
   @Get()
-  list(@Req() request: Request, @Query() query: SkipLimitQueryDto): Promise<SkipLimitPage<InvestorTransactionView>> {
+  list(@Req() request: Request, @Query() query: SearchSortQueryDto): Promise<SkipLimitPage<InvestorTransactionView>> {
     return this.portal.investorTransactions(request.user!, query);
   }
 
@@ -47,7 +47,7 @@ export class MyTransactionsController {
   }
 
   @Get()
-  list(@Req() request: Request, @Query() query: SkipLimitQueryDto): Promise<SkipLimitPage<TransactionView>> {
+  list(@Req() request: Request, @Query() query: SearchSortQueryDto): Promise<SkipLimitPage<TransactionView>> {
     return this.portal.investeeTransactions(request.user!, query);
   }
 

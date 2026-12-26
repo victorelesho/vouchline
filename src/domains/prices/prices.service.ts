@@ -15,6 +15,7 @@ import { invalidState, notFound } from '../domain-errors.js';
 import { readPositiveMoney } from '../transactions/money-input.js';
 import type { SetPriceDto } from './dto/price.dto.js';
 import type { Commodity } from '../../entities/domains/commodities/commodity.enum.js';
+import { upsertOnce } from './upsert-once.js';
 import { PriceReader, type PricesView } from './price-reader.service.js';
 import type { MarketPriceView } from './price-views.js';
 
@@ -50,34 +51,32 @@ export class PricesService {
     if (COMMODITY_REGISTRY[commodity].livePrice) throw invalidState('This commodity is priced by a live source, so its price cannot be set by hand.');
     const price = readPositiveMoney('priceInput', dto.priceInput);
     const now = this.clock.now();
-    await this.prices.updateOne(
+    await upsertOnce(
+      this.prices,
       { commodity },
       {
-        $set: {
-          kind: dto.kind,
-          amount: price.amount,
-          currency: Currency.Ngn,
-          basis: MANUAL_BASIS[dto.kind],
-          sourceName: SET_SOURCE_NAME,
-          observedDate: null,
-          updatedDateTime: now,
-          refreshFailedDateTime: null,
-          setBy: {
-            _userId: new Types.ObjectId(actor._userId),
-            firstName: actor.access.firstName,
-            ...(actor.access.middleName ? { middleName: actor.access.middleName } : {}),
-            lastName: actor.access.lastName,
-            occurredDateTime: now,
-          },
+        kind: dto.kind,
+        amount: price.amount,
+        currency: Currency.Ngn,
+        basis: MANUAL_BASIS[dto.kind],
+        sourceName: SET_SOURCE_NAME,
+        observedDate: null,
+        updatedDateTime: now,
+        refreshFailedDateTime: null,
+        setBy: {
+          _userId: new Types.ObjectId(actor._userId),
+          firstName: actor.access.firstName,
+          ...(actor.access.middleName ? { middleName: actor.access.middleName } : {}),
+          lastName: actor.access.lastName,
+          occurredDateTime: now,
         },
       },
-      { upsert: true },
     );
     // The history keeps the last price set each day.
-    await this.observations.updateOne(
+    await upsertOnce(
+      this.observations,
       { commodity, kind: dto.kind, observedDate: businessCalendarDate(now) },
-      { $set: { amount: price.amount, currency: Currency.Ngn, sourceName: SET_SOURCE_NAME } },
-      { upsert: true },
+      { amount: price.amount, currency: Currency.Ngn, sourceName: SET_SOURCE_NAME },
     );
     await this.activity.record({
       _userId: new Types.ObjectId(actor._userId),

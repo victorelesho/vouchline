@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 import { OrganizationDomain } from '../../../entities/domains/organizations/organization-domain.enum.js';
 import { OrganizationStatus } from '../../../entities/domains/organizations/organization-status.enum.js';
-import { SkipLimitQueryDto } from '../../../pagination/page-query.dto.js';
+import { SearchSortQueryDto } from '../../../pagination/page-query.dto.js';
 import { InviteeProfileDto } from '../../users/dto/invitee-profile.dto.js';
 
 const MAX_ORGANIZATION_NAME_LENGTH = 120;
@@ -38,7 +38,7 @@ export class CreateOrganizationDto {
   owner: InviteeProfileDto;
 }
 
-export class OrganizationListQueryDto extends SkipLimitQueryDto {
+export class OrganizationListQueryDto extends SearchSortQueryDto {
   @IsOptional()
   @IsIn(EXTERNAL_DOMAINS)
   domain?: (typeof EXTERNAL_DOMAINS)[number];

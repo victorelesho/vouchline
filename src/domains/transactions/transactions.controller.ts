@@ -38,7 +38,7 @@ export class TransactionsController {
   /** The active investors or investees to pick from on a transaction form. */
   @Get('lookups/organizations')
   organizationOptions(@Query() query: OrganizationOptionsQueryDto): Promise<OrganizationOption[]> {
-    return this.transactions.organizationOptions(query.domain);
+    return this.transactions.organizationOptions(query.domain, query.search);
   }
 
   /** R16: one investor's exposure across all its positions. */

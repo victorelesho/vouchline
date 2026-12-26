@@ -10,6 +10,7 @@ import {
 } from '../../entities/domains/organizations/organization.schema.js';
 import { User, type UserDocument } from '../../entities/domains/users/user.schema.js';
 import { paginateBySkip, readSkipLimit, type SkipLimitPage } from '../../pagination/skip-limit.js';
+import { readSort, searchFilter } from '../../pagination/search-sort.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { notFound } from '../domain-errors.js';
 import { toMemberView, type MemberView } from '../users/member-view.js';
@@ -88,8 +89,9 @@ export class OrganizationsService {
           ? query.domain
           : { $in: [OrganizationDomain.Investor, OrganizationDomain.Investee] },
         ...(query.status ? { status: query.status } : {}),
+        ...searchFilter<OrganizationDocument>(['name'], query.search),
       },
-      sort: { name: 1 },
+      sort: readSort(query, { name: 'name', type: 'domain' }, { name: 1 }),
       collation: { locale: 'en', strength: 2 },
       skip,
       limit,

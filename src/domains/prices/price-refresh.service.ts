@@ -8,9 +8,8 @@ import { PriceKind } from '../../entities/domains/prices/price-kind.enum.js';
 import { parseRateRatio } from '../../money/exchange-rate.js';
 import { AppLogger } from '../../logging/app-logger.service.js';
 import { ClockService } from '../../time/clock.service.js';
+import { upsertOnce } from './upsert-once.js';
 import { EXCHANGE_RATE_SOURCE, PRICE_SOURCES, type ExchangeRateSource, type PriceSource, type ReportedPrice } from './sources/price-source.js';
-
-const DUPLICATE_KEY = 11000;
 
 export interface RefreshOutcome {
   /** Source ids that gave fresh data. */
@@ -51,7 +50,7 @@ export class PriceRefreshService {
       const now = this.clock.now();
       await this.recordHistory([...history, ...latest]);
       for (const price of latest) {
-        await this.upsert(this.prices, { commodity: price.commodity }, {
+        await upsertOnce(this.prices, { commodity: price.commodity }, {
           kind: PriceKind.LiveSource,
           amount: price.amount,
           currency: price.currency,
@@ -74,7 +73,7 @@ export class PriceRefreshService {
   /** Writes each period once: a repeat, or a second instance at the same moment, leaves the same points. */
   private async recordHistory(prices: readonly ReportedPrice[]): Promise<void> {
     for (const price of prices) {
-      await this.upsert(
+      await upsertOnce(
         this.observations,
         { commodity: price.commodity, kind: PriceKind.LiveSource, observedDate: price.observedDate },
         { amount: price.amount, currency: price.currency, sourceName: price.sourceName },
@@ -86,7 +85,7 @@ export class PriceRefreshService {
     try {
       const reported = await this.rateSource.fetchRate();
       const ratio = parseRateRatio(reported.rateText);
-      await this.upsert(this.rates, { from: reported.from, to: reported.to }, {
+      await upsertOnce(this.rates, { from: reported.from, to: reported.to }, {
         numerator: ratio.numerator,
         denominator: ratio.denominator,
         rateText: reported.rateText,
@@ -100,18 +99,6 @@ export class PriceRefreshService {
       this.logger.warn(`Exchange rate source ${this.rateSource.id} failed; the last good rate stays.`, error);
       await this.rates.updateMany({}, { $set: { refreshFailedDateTime: this.clock.now() } });
       return false;
-    }
-  }
-
-  /** An upsert that survives two instances inserting the same row at the same moment. */
-  private async upsert(model: { updateOne(filter: object, update: object, options: object): PromiseLike<unknown> }, filter: Record<string, unknown>, set: Record<string, unknown>): Promise<void> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        await model.updateOne(filter, { $set: set }, { upsert: true });
-        return;
-      } catch (error) {
-        if ((error as { code?: number })?.code !== DUPLICATE_KEY || attempt === 1) throw error;
-      }
     }
   }
 }

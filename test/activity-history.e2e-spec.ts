@@ -127,6 +127,21 @@ describe('the activity history view (R42)', () => {
     ]);
   });
 
+  it('finds records by typed text: a person\'s name or email, or an organization\'s name, as plain text', async () => {
+    await record(ActivityAction.PasswordChanged, ada);
+    await record(ActivityAction.RoleChanged, owner, ben);
+    const browser = await asOwner();
+    const actions = async (query: string) =>
+      ((await browser.get(`/activity?${query}`).expect(200)).body.items as { action: string }[]).map((i) => i.action);
+
+    expect(await actions('search=ada')).toEqual(['PASSWORD_CHANGED']);
+    expect(await actions('search=ben@vouchline')).toEqual(['ROLE_CHANGED']);
+    expect(await actions('search=existing%20investor')).toEqual(['PASSWORD_CHANGED']);
+    expect(await actions('search=nobody')).toEqual([]);
+    expect(await actions('search=.*')).toEqual([]);
+    expect((await browser.get(`/activity?search=${'x'.repeat(81)}`)).status).toBe(400);
+  });
+
   it('filters by action', async () => {
     await record(ActivityAction.PasswordChanged, ada);
     await record(ActivityAction.PasswordReset, ada);

@@ -323,6 +323,12 @@ describe('access agreements and what investors and investees see (R1 to R4, R6)'
       expect(horizonForA.positionCount).toBe(1);
       expect(horizonForA.agreement.reference).toBe('AGR-A-HORIZON');
 
+      // Searching and sorting stay inside what this investor may see.
+      const searched = await (await signedIn(EMAIL.investorA)).get('/portfolio/transactions?search=horizon').expect(200);
+      expect(searched.body.items.map((item: { investeeName: string }) => item.investeeName)).toEqual(['Horizon Trading']);
+      expect((await (await signedIn(EMAIL.investorA)).get('/portfolio/transactions?sortBy=investee&sortDirection=desc').expect(200)).body.total).toBe(2);
+      expect((await (await signedIn(EMAIL.investorA)).get('/portfolio/transactions?sortBy=agreement')).status).toBe(400);
+
       const b = await (await signedIn(EMAIL.investorB)).get('/portfolio/transactions').expect(200);
       expect(b.body.total).toBe(1);
       expect(b.body.items[0].totals.deployed.amount).toBe(6_000_000_000);

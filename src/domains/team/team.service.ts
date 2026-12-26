@@ -8,6 +8,7 @@ import { Role, type RoleDocument } from '../../entities/domains/roles/role.schem
 import { User, type UserDocument } from '../../entities/domains/users/user.schema.js';
 import { describePermissionsForDomain } from '../../entities/permissions/permission-domain.js';
 import { paginateBySkip, readSkipLimit, type SkipLimitPage } from '../../pagination/skip-limit.js';
+import { readSort, searchFilter } from '../../pagination/search-sort.js';
 import { DomainErrorCode, notFound, ownerProtected } from '../domain-errors.js';
 import { toMemberView, type MemberView, type UserLean } from '../users/member-view.js';
 import { UserLifecycleService } from '../users/user-lifecycle.service.js';
@@ -43,8 +44,9 @@ export class TeamService {
       filter: {
         _organizationId: new Types.ObjectId(actor.access._organizationId),
         ...(query.status ? { status: query.status } : {}),
+        ...searchFilter<UserDocument>(['firstName', 'lastName', 'email'], query.search),
       },
-      sort: { isOwner: -1, createdAt: 1 },
+      sort: readSort(query, { name: 'lastName', email: 'email', status: 'status' }, { isOwner: -1, createdAt: 1 }),
       skip,
       limit,
     });

@@ -16,7 +16,7 @@ import { Commodity } from '../../../entities/domains/commodities/commodity.enum.
 import { OrganizationDomain } from '../../../entities/domains/organizations/organization-domain.enum.js';
 import { TransactionStatus } from '../../../entities/domains/transactions/transaction-status.enum.js';
 import { VolumeInputUnit } from '../../../money/volume.js';
-import { SkipLimitQueryDto } from '../../../pagination/page-query.dto.js';
+import { SearchSortQueryDto } from '../../../pagination/page-query.dto.js';
 import { IsCalendarDate } from '../../../validation/is-calendar-date.js';
 
 const MAX_ACTIVITY_LENGTH = 200;
@@ -121,7 +121,7 @@ export class VersionDto {
   version: number;
 }
 
-export class TransactionListQueryDto extends SkipLimitQueryDto {
+export class TransactionListQueryDto extends SearchSortQueryDto {
   @IsOptional()
   @IsEnum(TransactionStatus)
   status?: TransactionStatus;
@@ -168,4 +168,10 @@ export class UpdatePositionDto {
 export class OrganizationOptionsQueryDto {
   @IsIn([OrganizationDomain.Investor, OrganizationDomain.Investee])
   domain: OrganizationDomain.Investor | OrganizationDomain.Investee;
+
+  /** Typed in the picker, so a long list is found by name instead of scrolled. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  search?: string;
 }

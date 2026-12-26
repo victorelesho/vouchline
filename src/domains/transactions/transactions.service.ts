@@ -18,6 +18,8 @@ import {
   type TransactionDocument,
 } from '../../entities/domains/transactions/transaction.schema.js';
 import { paginateBySkip, readSkipLimit, type SkipLimitPage } from '../../pagination/skip-limit.js';
+import { readSort, searchFilter } from '../../pagination/search-sort.js';
+import { SEARCH_FIELDS, TRANSACTION_SORTS } from './transaction-list.js';
 import { ClockService } from '../../time/clock.service.js';
 import { AlertsService } from './alerts/alerts.service.js';
 import { ActivityService } from '../activity/activity.service.js';
@@ -129,6 +131,7 @@ export class TransactionsService {
       archivedDateTime: query.archived === 'true' ? { $ne: null } : null,
       ...(query.status ? { status: query.status } : {}),
       ...(query.commodity ? { commodity: query.commodity } : {}),
+      ...searchFilter<TransactionDocument>(SEARCH_FIELDS, query.search),
       ...(query._investeeOrganizationId
         ? { _investeeOrganizationId: new Types.ObjectId(query._investeeOrganizationId) }
         : {}),
@@ -142,7 +145,7 @@ export class TransactionsService {
     }
     const page = await paginateBySkip<TransactionDocument, TransactionLean>(this.transactions, {
       filter,
-      sort: { startDate: -1 },
+      sort: readSort(query, TRANSACTION_SORTS, { startDate: -1 }),
       skip,
       limit,
     });
@@ -325,9 +328,9 @@ export class TransactionsService {
    * The active organizations of one type, for the pickers on transaction forms.
    * Staff who set up transactions are not owners, so they cannot use the owner-only organizations list.
    */
-  async organizationOptions(domain: OrganizationDomain): Promise<OrganizationOption[]> {
+  async organizationOptions(domain: OrganizationDomain, search?: string): Promise<OrganizationOption[]> {
     const found = await this.organizations
-      .find({ domain, status: OrganizationStatus.Active })
+      .find({ domain, status: OrganizationStatus.Active, ...searchFilter<OrganizationDocument>(['name'], search) })
       .sort({ name: 1, _id: 1 })
       .limit(ORGANIZATION_OPTION_LIMIT)
       .select('name')

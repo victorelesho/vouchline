@@ -9,8 +9,10 @@ import {
   Transaction,
   type TransactionDocument,
 } from '../../entities/domains/transactions/transaction.schema.js';
-import type { SkipLimitQueryDto } from '../../pagination/page-query.dto.js';
+import type { SearchSortQueryDto } from '../../pagination/page-query.dto.js';
 import { paginateBySkip, readSkipLimit, type SkipLimitPage } from '../../pagination/skip-limit.js';
+import { readSort, searchFilter } from '../../pagination/search-sort.js';
+import { SEARCH_FIELDS, TRANSACTION_SORTS } from './transaction-list.js';
 import { notFound } from '../domain-errors.js';
 import { sumExposure, type Exposure } from './exposure.js';
 import { TRANSACTION_CURRENCY } from './money-input.js';
@@ -99,13 +101,13 @@ export class PortalService {
     return this.summaryOf(live.length, positions, openAlertCount);
   }
 
-  async investorTransactions(actor: AuthenticatedUser, query: SkipLimitQueryDto): Promise<SkipLimitPage<InvestorTransactionView>> {
+  async investorTransactions(actor: AuthenticatedUser, query: SearchSortQueryDto): Promise<SkipLimitPage<InvestorTransactionView>> {
     const investorId = new Types.ObjectId(actor.access._organizationId);
     const { skip, limit } = readSkipLimit(query);
     const visible = await this.visibleToInvestor(investorId);
     const page = await paginateBySkip<TransactionDocument, TransactionLean>(this.transactions, {
-      filter: { _id: { $in: visible }, archivedDateTime: null },
-      sort: { startDate: -1 },
+      filter: { _id: { $in: visible }, archivedDateTime: null, ...searchFilter<TransactionDocument>(SEARCH_FIELDS, query.search) },
+      sort: readSort(query, TRANSACTION_SORTS, { startDate: -1 }),
       skip,
       limit,
     });
@@ -193,12 +195,12 @@ export class PortalService {
     return this.summaryOf(live.length, positions, openAlertCount);
   }
 
-  async investeeTransactions(actor: AuthenticatedUser, query: SkipLimitQueryDto): Promise<SkipLimitPage<TransactionView>> {
+  async investeeTransactions(actor: AuthenticatedUser, query: SearchSortQueryDto): Promise<SkipLimitPage<TransactionView>> {
     const investeeId = new Types.ObjectId(actor.access._organizationId);
     const { skip, limit } = readSkipLimit(query);
     const page = await paginateBySkip<TransactionDocument, TransactionLean>(this.transactions, {
-      filter: { _investeeOrganizationId: investeeId, archivedDateTime: null },
-      sort: { startDate: -1 },
+      filter: { _investeeOrganizationId: investeeId, archivedDateTime: null, ...searchFilter<TransactionDocument>(SEARCH_FIELDS, query.search) },
+      sort: readSort(query, TRANSACTION_SORTS, { startDate: -1 }),
       skip,
       limit,
     });

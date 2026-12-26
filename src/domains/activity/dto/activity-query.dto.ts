@@ -1,4 +1,4 @@
-import { IsEnum, IsMongoId, IsOptional } from 'class-validator';
+import { IsEnum, IsMongoId, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ActivityAction } from '../../../entities/domains/activity/activity-action.enum.js';
 import { CursorQueryDto } from '../../../pagination/page-query.dto.js';
 import { IsCalendarDate } from '../../../validation/is-calendar-date.js';
@@ -18,6 +18,12 @@ export class ActivityQueryDto extends CursorQueryDto {
   @IsOptional()
   @IsEnum(ActivityAction)
   action?: ActivityAction;
+
+  /** Typed text: matches the name or email of the person who acted or was acted on, or an organization's name. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  search?: string;
 
   /** From the start of this business day, inclusive. A calendar date: ISO 8601 at 00:00:00.000Z. */
   @IsOptional()

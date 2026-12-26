@@ -25,7 +25,6 @@ import type { PositionLean, TransactionLean } from '../transaction-views.js';
 import { alertKey, evaluateRisks, type DesiredAlert, type RiskFacts } from './alert-rules.js';
 import { toAlertView, type AlertLean, type AlertView } from './alert-views.js';
 
-const DUPLICATE_KEY = 11000;
 const MAX_ALERTS_SHOWN = 200;
 
 /** Who may see an alert (R1, R24): staff see all; others never see staff-only ones, and a repayment alert is its investor's. */
@@ -71,38 +70,44 @@ export class AlertsService {
   /**
    * Brings a transaction's alerts in line with the rules. A closed or archived transaction is read-only (R36)
    * and has nothing to raise. Safe to run twice, or at the same time as itself.
+   *
+   * It runs in one database transaction that first touches the transaction's own record. Closing the transaction
+   * and every other evaluation touch the same record, so they cannot overlap: a close cannot slip in between an
+   * alert being raised and the open-alert check, and an evaluation that read older facts is run again on fresh
+   * ones instead of overwriting a newer result. The facts are read inside the attempt, so a re-run always sees them anew.
    */
   async evaluate(transactionId: Types.ObjectId): Promise<void> {
-    const transaction = await this.transactions.findById(transactionId).lean<TransactionLean>();
-    if (!transaction || transaction.archivedDateTime || transaction.status === TransactionStatus.Closed) return;
-    const desired = evaluateRisks(await this.factsOf(transaction));
-    const open = await this.alerts.find({ _transactionId: transactionId, status: AlertStatus.Open }).lean<AlertLean[]>();
-    const openByKey = new Map(open.map((alert) => [alertKey({ riskType: alert.riskType, subjectId: alert._subjectId?.toHexString() ?? null }), alert]));
-    const wanted = new Set<string>();
+    await this.database.runTransaction(async (session) => {
+      const transaction = await this.transactions
+        .findOneAndUpdate(
+          { _id: transactionId, archivedDateTime: null, status: { $ne: TransactionStatus.Closed } },
+          { $set: { updatedAt: this.clock.now() } },
+          { session, returnDocument: 'after' },
+        )
+        .lean<TransactionLean>();
+      if (!transaction) return;
+      const desired = evaluateRisks(await this.factsOf(transaction));
+      const open = await this.alerts.find({ _transactionId: transactionId, status: AlertStatus.Open }).session(session).lean<AlertLean[]>();
+      const openByKey = new Map(open.map((alert) => [alertKey({ riskType: alert.riskType, subjectId: alert._subjectId?.toHexString() ?? null }), alert]));
+      const wanted = new Set<string>();
 
-    for (const risk of desired) {
-      const key = alertKey(risk);
-      wanted.add(key);
-      const held = openByKey.get(key);
-      if (held) {
-        await this.refresh(held._id, risk);
-        continue;
+      for (const risk of desired) {
+        const key = alertKey(risk);
+        wanted.add(key);
+        const held = openByKey.get(key);
+        if (held) {
+          await this.refresh(held._id, risk, session);
+        } else {
+          await this.alerts.create([this.newAlert(transactionId, risk)], { session });
+        }
       }
-      try {
-        await this.alerts.create(this.newAlert(transactionId, risk));
-      } catch (error) {
-        if ((error as { code?: number })?.code !== DUPLICATE_KEY) throw error;
-        // Another evaluation raised it first: update that one.
-        const winner = await this.alerts.findOne({ _transactionId: transactionId, riskType: risk.riskType, _subjectId: risk.subjectId ? new Types.ObjectId(risk.subjectId) : null, status: AlertStatus.Open }).lean<AlertLean>();
-        if (winner) await this.refresh(winner._id, risk);
+      // R34: nothing in the rules asks for it any more, so it is ready to resolve. A person still resolves it (R26).
+      for (const [key, alert] of openByKey) {
+        if (!wanted.has(key) && !alert.readyToResolve) {
+          await this.alerts.updateOne({ _id: alert._id, status: AlertStatus.Open }, { $set: { readyToResolve: true } }, { session });
+        }
       }
-    }
-    // R34: nothing in the rules asks for it any more, so it is ready to resolve. A person still resolves it (R26).
-    for (const [key, alert] of openByKey) {
-      if (!wanted.has(key) && !alert.readyToResolve) {
-        await this.alerts.updateOne({ _id: alert._id, status: AlertStatus.Open }, { $set: { readyToResolve: true } });
-      }
-    }
+    });
   }
 
   /** The daily check (R38) hands over ids as text. */
@@ -200,7 +205,7 @@ export class AlertsService {
   }
 
   /** R25: re-evaluation updates the open alert instead of adding another. */
-  private async refresh(id: Types.ObjectId, risk: DesiredAlert): Promise<void> {
+  private async refresh(id: Types.ObjectId, risk: DesiredAlert, session: ClientSession): Promise<void> {
     await this.alerts.updateOne(
       { _id: id, status: AlertStatus.Open },
       {
@@ -217,6 +222,7 @@ export class AlertsService {
           readyToResolve: false,
         },
       },
+      { session },
     );
   }
 

@@ -11,10 +11,13 @@ import {
 } from '../../entities/domains/organizations/organization.schema.js';
 import { User, type UserDocument } from '../../entities/domains/users/user.schema.js';
 import { paginateByCursor, readCursorLimit, type CursorPage } from '../../pagination/cursor.js';
+import { searchFilter } from '../../pagination/search-sort.js';
 import { businessDayWindow } from '../../time/business-day.js';
 import type { ActivityQueryDto } from './dto/activity-query.dto.js';
 
 const DEFAULT_ACTIVITY_PAGE_LIMIT = 50;
+/** The most people or organizations one typed phrase may match, so a one-letter search stays cheap. */
+const SEARCH_MATCH_LIMIT = 500;
 
 export interface PersonRef {
   _userId: string;
@@ -75,6 +78,7 @@ export class ActivityQueryService {
     }
     if (query._transactionId) conditions.push({ _targetTransactionId: new Types.ObjectId(query._transactionId) });
     if (query.action) conditions.push({ action: query.action });
+    if (query.search?.trim()) conditions.push(await this.searchCondition(query.search));
     if (from || to) {
       conditions.push({
         occurredDateTime: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) },
@@ -87,6 +91,27 @@ export class ActivityQueryService {
       cursor,
     });
     return { nextCursor: page.nextCursor, items: await this.toViews(page.items) };
+  }
+
+  /**
+   * The history keeps only ids (names are read when shown), so typed text is first matched to the people and
+   * organizations it names, and then to the records that involve any of them.
+   */
+  private async searchCondition(search: string): Promise<QueryFilter<ActivityRecord>> {
+    const [people, organizations] = await Promise.all([
+      this.users.find(searchFilter<UserDocument>(['firstName', 'middleName', 'lastName', 'email'], search)).select('_id').limit(SEARCH_MATCH_LIMIT).lean(),
+      this.organizations.find(searchFilter<OrganizationDocument>(['name'], search)).select('_id').limit(SEARCH_MATCH_LIMIT).lean(),
+    ]);
+    const userIds = people.map((person) => person._id);
+    const organizationIds = organizations.map((organization) => organization._id);
+    return {
+      $or: [
+        { _userId: { $in: userIds } },
+        { _targetUserId: { $in: userIds } },
+        { _organizationId: { $in: organizationIds } },
+        { _targetOrganizationId: { $in: organizationIds } },
+      ],
+    };
   }
 
   private async toViews(records: ActivityLean[]): Promise<ActivityView[]> {

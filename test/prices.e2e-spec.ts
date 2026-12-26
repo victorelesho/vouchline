@@ -316,6 +316,18 @@ describe('market prices and staleness (README R28 to R31, R40)', () => {
       expect((await historyOf('SESAME')).map((point) => point.label).sort()).toEqual(['MANUAL', 'SIMULATED']);
     });
 
+    it('two prices set at the same moment both succeed and leave one point for the day, never a clash', async () => {
+      const owner = await signedIn(EMAIL.owner);
+      const other = await signedIn(EMAIL.owner);
+      const responses = await Promise.all([
+        owner.put('/prices/SESAME').send({ kind: 'MANUAL', priceInput: '1200000' }),
+        other.put('/prices/SESAME').send({ kind: 'MANUAL', priceInput: '1300000' }),
+        owner.put('/prices/SESAME').send({ kind: 'MANUAL', priceInput: '1400000' }),
+      ]);
+      expect(responses.map((response) => response.status)).toEqual([200, 200, 200]);
+      expect(await historyOf('SESAME')).toHaveLength(1);
+    });
+
     it('the history reaches the transaction page for staff, investor and investee', async () => {
       const { owner, transactionId } = await transactionIn('SESAME');
       await owner.put('/prices/SESAME').send({ kind: 'MANUAL', priceInput: '1200000' }).expect(200);

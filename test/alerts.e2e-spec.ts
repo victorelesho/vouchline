@@ -344,6 +344,34 @@ describe('alerts, recommendations and tasks (R20 to R27, R34, R36, R38, R39, R41
     });
   });
 
+  describe('R36: a close and an evaluation at the same moment', () => {
+    it('never leaves a closed transaction with an open alert, whichever of the two wins', async () => {
+      const { reviewer, owner, transactionId, positionA, positionB } = await withSchedule();
+      await repay(reviewer, transactionId, positionA._id, '100000000').expect(201);
+      await repay(reviewer, transactionId, positionB._id, '60000000').expect(201);
+      for (const alert of open(await alertsOf(owner, url(transactionId)))) {
+        await reviewer.post(`${url(transactionId)}/alerts/${alert._id}/resolve`).send({ note: 'Reviewed.' }).expect(200);
+      }
+      const service = t.moduleRef.get(AlertsService);
+      const version = (await owner.get(url(transactionId))).body.version as number;
+      // The risks are still real, so an evaluation raises them again while the close is being decided.
+      const [closed] = await Promise.all([
+        owner.post(`${url(transactionId)}/close`).send({ version }),
+        service.evaluate(new Types.ObjectId(transactionId)),
+        service.evaluate(new Types.ObjectId(transactionId)),
+      ]);
+      const status = (await owner.get(url(transactionId))).body.status as string;
+      const openAlerts = await alertModel.countDocuments({ _transactionId: new Types.ObjectId(transactionId), status: 'OPEN' });
+      if (status === 'CLOSED') {
+        expect(closed.status).toBe(200);
+        expect(openAlerts).toBe(0);
+      } else {
+        expect(closed.status).toBe(409);
+        expect(openAlerts).toBeGreaterThan(0);
+      }
+    });
+  });
+
   describe('R1, R2, R24, R27: who sees which alert', () => {
     it('R24: the monitoring alert is for Vouchline only', async () => {
       const { transactionId } = await withSchedule();

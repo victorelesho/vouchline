@@ -306,6 +306,23 @@ describe('transactions and positions (R1, R2, R6, R15, R16, R19)', () => {
       expect(page.body).toMatchObject({ total: 2, skip: 1, limit: 1 });
       expect(page.body.items).toHaveLength(1);
     });
+
+    it('finds transactions by typed text and sorts by the columns the list allows, refusing any other', async () => {
+      const owner = await signedIn(EMAILS.owner);
+      await createTransaction(owner, { startDate: '2026-01-01T00:00:00.000Z' });
+      await createTransaction(owner, { _investeeOrganizationId: horizon._id.toHexString(), commodity: 'SOYBEANS', startDate: '2026-06-01T00:00:00.000Z' });
+      const names = (body: { items: { investeeName: string }[] }) => body.items.map((item) => item.investeeName);
+      expect(names((await owner.get('/transactions?search=horiz').expect(200)).body)).toEqual(['Horizon Trading']);
+      expect(names((await owner.get('/transactions?search=soybeans').expect(200)).body)).toEqual(['Horizon Trading']);
+      expect((await owner.get('/transactions?search=zzz').expect(200)).body.total).toBe(0);
+      // Typed text is matched as plain text, never as a pattern.
+      expect((await owner.get('/transactions?search=.*').expect(200)).body.total).toBe(0);
+      expect(names((await owner.get('/transactions?sortBy=investee&sortDirection=asc').expect(200)).body)).toEqual(['Alpha Commodities', 'Horizon Trading']);
+      expect(names((await owner.get('/transactions?sortBy=investee&sortDirection=desc').expect(200)).body)).toEqual(['Horizon Trading', 'Alpha Commodities']);
+      for (const query of ['sortBy=procurementPriceAmount', 'sortBy=__proto__', 'sortDirection=sideways', `search=${'x'.repeat(81)}`]) {
+        expect((await owner.get(`/transactions?${query}`)).status, query).toBe(400);
+      }
+    });
   });
 
   describe('positions and exposure (R15, R16)', () => {
@@ -539,6 +556,9 @@ describe('transactions and positions (R1, R2, R6, R15, R16, R19)', () => {
         expect(investees.map((item) => item.name)).toEqual(['Alpha Commodities', 'Horizon Trading']);
         const investors = (await browser.get('/transactions/lookups/organizations?domain=INVESTOR').expect(200)).body as { name: string }[];
         expect(investors.map((item) => item.name)).toEqual(['Investor A', 'Investor B']);
+        const found = (await browser.get('/transactions/lookups/organizations?domain=INVESTEE&search=alp').expect(200)).body as { name: string }[];
+        expect(found.map((item) => item.name)).toEqual(['Alpha Commodities']);
+        expect((await browser.get('/transactions/lookups/organizations?domain=INVESTEE&search=.*').expect(200)).body).toEqual([]);
         await browser.get('/transactions/lookups/organizations?domain=INTERNAL').expect(400);
         await browser.get('/transactions/lookups/organizations').expect(400);
       }

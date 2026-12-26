@@ -258,6 +258,20 @@ describe('team and organization management (R50 to R56)', () => {
       expect(text).not.toContain(INVESTOR_OWNER_EMAIL);
     });
 
+    it('finds team members by typed text and sorts by the allowed columns only', async () => {
+      const owner = await asOwner();
+      const emails = (body: { items: { email: string }[] }) => body.items.map((member) => member.email);
+      expect(emails((await owner.get('/team?search=sam').expect(200)).body)).toEqual([STAFF_EMAIL]);
+      expect(emails((await owner.get('/team?search=vouchline.test').expect(200)).body)).toEqual([OWNER_EMAIL, STAFF_EMAIL]);
+      expect((await owner.get('/team?search=.*').expect(200)).body.total).toBe(0);
+      expect(emails((await owner.get('/team?sortBy=email&sortDirection=desc').expect(200)).body)).toEqual([STAFF_EMAIL, OWNER_EMAIL]);
+      expect((await owner.get('/team?sortBy=passwordHash')).status).toBe(400);
+      // Operator-shaped parameters are not read at all, so they change nothing.
+      for (const query of ['sortBy[$ne]=x', 'search[$ne]=x']) {
+        expect((await owner.get(`/team?${query}`).expect(200)).body.total, query).toBe(2);
+      }
+    });
+
     it('pages with skip and limit and reports the total', async () => {
       const owner = await asOwner();
       for (const n of [1, 2, 3]) {
@@ -828,6 +842,12 @@ describe('team and organization management (R50 to R56)', () => {
       }
       const unfiltered = await owner.get('/organizations?status[$ne]=ACTIVE').expect(200);
       expect(unfiltered.body.total).toBe(3);
+
+      const names = (body: { items: { name: string }[] }) => body.items.map((o) => o.name);
+      expect(names((await owner.get('/organizations?search=zeta').expect(200)).body)).toEqual(['Zeta Capital']);
+      expect((await owner.get('/organizations?search=.*').expect(200)).body.total).toBe(0);
+      expect(names((await owner.get('/organizations?sortBy=name&sortDirection=desc').expect(200)).body)).toEqual(['Zeta Capital', 'Existing Investor', 'beta farms']);
+      expect((await owner.get('/organizations?sortBy=owner')).status).toBe(400);
     });
   });
 
